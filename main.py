@@ -5,8 +5,8 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-import whisper
-from PyQt5.QtWidgets import QApplication, QMainWindow, QPushButton, QFileDialog, QVBoxLayout, QWidget, QTextEdit, QHBoxLayout, QComboBox
+from PyQt6.QtWidgets import QApplication, QMainWindow, QPushButton, QFileDialog, QVBoxLayout, QWidget, QTextEdit, QHBoxLayout, QComboBox
+from faster_whisper import WhisperModel
 
 
 class OutputType(enum.Enum):
@@ -50,12 +50,7 @@ class SpeechToText:
         SpeechToText._initialized = True
 
         self._log_func: callable = print
-        self._model = whisper.load_model("large")
-        self._initial_prompt = {
-            "en": "This is a sentence.",
-            "vi": "Đây là một câu.",
-            "kr": "이것은 문장입니다.",
-        }
+        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32")
 
     def set_log_func(self, log_func: callable):
         self._log_func = log_func
@@ -63,18 +58,15 @@ class SpeechToText:
     def process_audio(self, audio_file: Path, output_dir: Path, out_type: OutputType):
         stem_name = audio_file.stem
         duration = self.get_duration(audio_file)
-        lang = self.detect_lang(audio_file)
-        if lang not in self._initial_prompt:
-            lang = "en"
-        result = self._model.transcribe(str(audio_file), initial_prompt=self._initial_prompt.get(lang), language=lang, fp16=False)
-        segments = result.get("segments")
+        segments, info = self._model.transcribe(str(audio_file), vad_filter=True)
+        self._log_func(f"Detect language: {info.language}")
         subtitles = []
         for segm in segments:
-            end = segm.get("end")
+            end = segm.end
             if end > duration:
                 continue
-            start = segm.get("start")
-            text = segm.get("text")
+            start = segm.start
+            text = segm.text
             subtitles.append(Subtitle(text, start, end))
 
         if out_type == OutputType.TEXT_FILE:
@@ -91,14 +83,6 @@ class SpeechToText:
                     f.write(f"{sub.text.strip()}\n\n")
         else:
             self._log_func(f"Error: can not found output type {out_type}")
-
-    def detect_lang(self, audio_path: Path) -> str:
-        audio = whisper.load_audio(str(audio_path))
-        audio = whisper.pad_or_trim(audio)
-        mel = whisper.log_mel_spectrogram(audio).to(self._model.device)
-        _, probs = self._model.detect_language(mel)
-        lang = max(probs, key=probs.get)
-        return lang
 
     def get_duration(self, audio_file: Path) -> float:
         try:
@@ -147,8 +131,8 @@ class MainWindow(QMainWindow):
 
         self.output_type_cbx = QComboBox()
         self.output_type_cbx.setFixedSize(75, 30)
-        self.output_type_cbx.addItem("File text", userData=OutputType.TEXT_FILE)
-        self.output_type_cbx.addItem("SRT text", userData=OutputType.SRT_FILE)
+        self.output_type_cbx.addItem("Text file", userData=OutputType.TEXT_FILE)
+        self.output_type_cbx.addItem("SRT file", userData=OutputType.SRT_FILE)
         self.output_type_cbx.activated.connect(self.on_output_type_combobox_activated)
         row_2_layout.addWidget(self.output_type_cbx)
 
@@ -199,12 +183,9 @@ class MainWindow(QMainWindow):
         self.process_btn.setEnabled(True)
 
     def open_input_folder(self):
-        options = QFileDialog.Options()
-        options |= QFileDialog.ReadOnly
-        options |= QFileDialog.DontUseNativeDialog
-        options |= QFileDialog.DontUseCustomDirectoryIcons
+        options = QFileDialog.Option.ReadOnly | QFileDialog.Option.DontUseNativeDialog | QFileDialog.Option.DontUseCustomDirectoryIcons
         file_dialog = QFileDialog()
-        file_dialog.setFileMode(QFileDialog.Directory)
+        file_dialog.setFileMode(QFileDialog.FileMode.Directory)
         file_dialog.setOptions(options)
         if file_dialog.exec():
             selected = file_dialog.selectedFiles()[0]
@@ -212,12 +193,9 @@ class MainWindow(QMainWindow):
             self.output_path_txt.setText(selected)
 
     def open_output_folder(self):
-        options = QFileDialog.Options()
-        options |= QFileDialog.ReadOnly
-        options |= QFileDialog.DontUseNativeDialog
-        options |= QFileDialog.DontUseCustomDirectoryIcons
+        options = QFileDialog.Option.ReadOnly | QFileDialog.Option.DontUseNativeDialog | QFileDialog.Option.DontUseCustomDirectoryIcons
         file_dialog = QFileDialog()
-        file_dialog.setFileMode(QFileDialog.Directory)
+        file_dialog.setFileMode(QFileDialog.FileMode.Directory)
         file_dialog.setOptions(options)
         if file_dialog.exec():
             selected = file_dialog.selectedFiles()[0]
@@ -236,7 +214,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
-    return app.exec_()
+    return app.exec()
 
 
 if __name__ == "__main__":
