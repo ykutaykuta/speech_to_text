@@ -1,8 +1,14 @@
 from typing import Optional, List
 
+import av
 from PyQt6.QtCore import Qt, QEvent
 from PyQt6.QtGui import QFont, QIcon
 from PyQt6.QtWidgets import QTreeWidget, QFileDialog, QTreeWidgetItem, QListView, QAbstractItemView, QTreeView
+
+
+def av_get_duration(file_path: str) -> float:
+    with av.open(file_path) as container:
+        return container.duration
 
 
 def create_qtreewidgetitem(parent: QTreeWidget | QTreeWidgetItem, data: str):

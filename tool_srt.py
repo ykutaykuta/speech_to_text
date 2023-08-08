@@ -1,4 +1,5 @@
 import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -6,8 +7,72 @@ from typing import Optional
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QTextEdit, QTreeWidgetItem
+from faster_whisper import WhisperModel
 
-from custom_widgets import YTreeWidget, dialog_open_folder, dialog_open_file, create_qtreewidgetitem
+from custom_widgets import YTreeWidget, dialog_open_folder, dialog_open_file, create_qtreewidgetitem, av_get_duration
+
+
+class Subtitle:
+    def __init__(self, text: str, start: float = 0.0, end: float = 0.0):
+        self.text = text
+        self.start = start
+        self.end = end
+
+    @staticmethod
+    def parse_time(t: float) -> str:
+        h = int(t // 3600)
+        t -= h * 3600
+
+        m = int(t // 60)
+        t -= m * 60
+
+        s = int(t)
+        ms = int((t - s) * 1000)
+
+        ret = f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+        return ret
+
+
+class SpeechToText:
+    _instance = None
+    _initialized = False
+
+    def __new__(cls, *args, **kwargs):
+        if not cls._instance:
+            cls._instance = super().__new__(cls, *args, **kwargs)
+        return cls._instance
+
+    def __init__(self):
+        if SpeechToText._initialized:
+            return
+        SpeechToText._initialized = True
+
+        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32")
+
+    def process_audio(self, audio_file: Path, output_dir: Path, log_func: callable):
+        stem_name = audio_file.stem
+        duration = av_get_duration(str(audio_file))
+        segments, info = self._model.transcribe(str(audio_file), vad_filter=True)
+        log_func(f"Detect language: {info.language}")
+        subtitles = []
+        for segm in segments:
+            end = segm.end
+            if end > duration:
+                continue
+            start = segm.start
+            text = segm.text
+            subtitles.append(Subtitle(text, start, end))
+
+        out_file = output_dir.joinpath(f"{stem_name}.txt")
+        with open(out_file, "w", encoding="utf-8") as f:
+            for sub in subtitles:
+                f.write(sub.text)
+        out_file = output_dir.joinpath(f"{stem_name}.srt")
+        with open(out_file, "w", encoding="utf-8") as f:
+            for idx, sub in enumerate(subtitles, start=1):
+                f.write(f"{idx}\n")
+                f.write(f"{Subtitle.parse_time(sub.start)} --> {Subtitle.parse_time(sub.end)}\n")
+                f.write(f"{sub.text.strip()}\n\n")
 
 
 class MainWindow(QMainWindow):
@@ -60,12 +125,31 @@ class MainWindow(QMainWindow):
         path = Path(selected)
         self.out_dir_txt.setText(str(path))
 
+    def __thread_process(self):
+        files = []
+        for idx in range(self.in_tree.topLevelItemCount()):
+            parent_item = self.in_tree.topLevelItem(idx)
+            for k in range(parent_item.childCount()):
+                child = parent_item.child(k)
+                file_path = Path(parent_item.text(0)).joinpath(child.text(0))
+                files.append(file_path)
+        speed_to_text = SpeechToText()
+        output_path = Path(self.out_dir_txt.toPlainText())
+        for file in files:
+            self.write_log(f"Process: {file} beginning")
+            speed_to_text.process_audio(file, output_path, self.write_log)
+            self.write_log(f"Process: {file} done")
+
+        self.process_btn.setEnabled(True)
+
     def __process_btn_on_clicked(self):
         out_path = self.out_dir_txt.toPlainText()
         if len(out_path) == 0 or not Path(out_path).exists():
             self.write_log(f"Output folder not exists: {out_path}")
             return
-
+        self.process_btn.setEnabled(False)
+        t = threading.Thread(target=self.__thread_process, daemon=True)
+        t.start()
 
     def __log_clear_btn_on_clicked(self):
         self.log_txt.setText("")
@@ -105,7 +189,6 @@ class MainWindow(QMainWindow):
                 if file_path.name in children:
                     continue
                 create_qtreewidgetitem(parent_item, file_path.name)
-
 
     def __in_add_file_btn_on_clicked(self):
         selected = dialog_open_file(filters="Audio Files (*.mp3 *.wav *.flac *.ogg *.aac *.m4a *.webm)", multi_sel=True)
