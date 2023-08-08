@@ -1,4 +1,3 @@
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -8,6 +7,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QApplication, QMainWindow, QPushButton, QFileDialog, QVBoxLayout, QWidget, QTextEdit, QHBoxLayout, QLabel, QFrame
 from faster_whisper import WhisperModel
+import av
 
 from social import social_factory
 
@@ -80,12 +80,7 @@ class SpeechToText:
 
     def get_duration(self, audio_file: Path) -> float:
         try:
-            cmd = f'ffmpeg -i "{str(audio_file)}"'
-            result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-            print(result.stderr)
-            print(result.stdout)
-            duration_str = result.stderr.split("Duration: ")[1].split(",")[0].strip()
-            duration = sum(float(x) * 60 ** i for i, x in enumerate(reversed(duration_str.split(":"))))
+
             return duration
         except Exception as e:
             self._log_func(f"Error: {e}")
