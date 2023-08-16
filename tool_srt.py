@@ -47,7 +47,7 @@ class SpeechToText:
             return
         SpeechToText._initialized = True
 
-        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32")
+        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32", cpu_threads=4)
 
     def process_audio(self, audio_file: Path, output_dir: Path, log_func: callable):
         stem_name = audio_file.stem
