@@ -47,7 +47,7 @@ class SpeechToText:
             return
         SpeechToText._initialized = True
 
-        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32", cpu_threads=4)
+        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32", cpu_threads=12)
 
     def process_audio(self, audio_file: Path, output_dir: Path, log_func: callable):
         stem_name = audio_file.stem
@@ -100,6 +100,9 @@ class MainWindow(QMainWindow):
         self.in_tree.setColumnCount(2)
         self.in_tree.setColumnWidth(0, 680)
         self.in_tree.setHeaderHidden(True)
+        self.log_txt.setReadOnly(True)
+        self.out_dir_txt.setReadOnly(True)
+        self.out_dir_txt.setPlaceholderText("Output directory")
 
         self._init_ui()
         self._connect_signal()
@@ -147,6 +150,7 @@ class MainWindow(QMainWindow):
         if len(out_path) == 0 or not Path(out_path).exists():
             self.write_log(f"Output folder not exists: {out_path}")
             return
+        self.write_log(f"Start processing speed to text, output to folder `{out_path}`")
         self.process_btn.setEnabled(False)
         t = threading.Thread(target=self.__thread_process, daemon=True)
         t.start()
