@@ -1,9 +1,10 @@
 from typing import Optional, List
 
 import av
-from PyQt6.QtCore import Qt, QEvent
+from PyQt6.QtCore import Qt, QEvent, QThread
 from PyQt6.QtGui import QFont, QIcon
-from PyQt6.QtWidgets import QTreeWidget, QFileDialog, QTreeWidgetItem, QListView, QAbstractItemView, QTreeView
+from PyQt6.QtWidgets import QTreeWidget, QFileDialog, QTreeWidgetItem, QListView, QAbstractItemView, QTreeView, QLabel, QVBoxLayout, QDialog, \
+    QProgressBar, QPushButton
 
 
 def av_get_duration(file_path: str) -> float:
@@ -88,3 +89,46 @@ class YTreeWidget(QTreeWidget):
             }
         """
         self.setStyleSheet(style)
+
+
+class BlockingDialog(QDialog):
+    def __init__(self, content: str, parent=None):
+        super().__init__(parent)
+
+        self.setWindowTitle("Notification")
+        self.setModal(True)
+        self.setFixedSize(300, 300)
+        self.setLayout(QVBoxLayout())
+
+        self.label = QLabel(content)
+        self.layout().addWidget(self.label)
+
+
+class ProgressDialog(QDialog):
+    def __init__(self, content: str, thread: QThread = None, parent=None):
+        super().__init__(parent)
+        self.thread = thread
+
+        self.setWindowTitle("Status")
+        self.setFixedSize(400, 200)
+
+        self.layout = QVBoxLayout()
+        self.label = QLabel(f"Progress: {content}")
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.cancel_button = QPushButton("Cancel")
+
+        self.layout.addWidget(self.label)
+        self.layout.addWidget(self.progress_bar)
+        self.layout.addWidget(self.cancel_button)
+
+        self.cancel_button.clicked.connect(self.cancel_button_on_clicked)
+        self.setLayout(self.layout)
+
+    def cancel_button_on_clicked(self):
+        if self.thread is not None and self.thread.isRunning():
+            self.thread.terminate()
+        self.close()
+
+    def set_progress(self, value):
+        self.progress_bar.setValue(value)

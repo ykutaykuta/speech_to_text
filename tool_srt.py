@@ -1,4 +1,5 @@
 import sys
+import os
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -6,7 +7,7 @@ from typing import Optional
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QTextEdit, QTreeWidgetItem
+from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QTextEdit, QTreeWidgetItem, QLabel, QComboBox
 from faster_whisper import WhisperModel
 
 from custom_widgets import YTreeWidget, dialog_open_folder, dialog_open_file, create_qtreewidgetitem, av_get_duration
@@ -34,19 +35,7 @@ class Subtitle:
 
 
 class SpeechToText:
-    _instance = None
-    _initialized = False
-
-    def __new__(cls, *args, **kwargs):
-        if not cls._instance:
-            cls._instance = super().__new__(cls, *args, **kwargs)
-        return cls._instance
-
     def __init__(self):
-        if SpeechToText._initialized:
-            return
-        SpeechToText._initialized = True
-
         self._model = WhisperModel("large-v2", device="cpu", compute_type="float32", cpu_threads=12)
 
     def process_audio(self, audio_file: Path, output_dir: Path, log_func: callable):
@@ -78,6 +67,7 @@ class SpeechToText:
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.stt: Optional[SpeechToText] = None
         self.setWindowTitle("Tool SRT")
         self.setFixedSize(1280, 720)
         screen_geometry = QGuiApplication.primaryScreen().availableGeometry()
@@ -94,6 +84,8 @@ class MainWindow(QMainWindow):
         self.log_txt = QTextEdit()
         self.log_clear_btn = QPushButton("Clear log")
         self.process_btn = QPushButton("Process")
+        self.nb_cpu_cbb = QComboBox()
+        self.setup_btn = QPushButton("Setup")
 
         # Set attributes for all widget
         self.in_tree.setFixedSize(800, 600)
@@ -119,6 +111,10 @@ class MainWindow(QMainWindow):
         text = f"{datetime.now().strftime('%d-%b-%Y %H:%M:%S')} - {msg}"
         self.log_txt.append(text)
         QApplication.processEvents()
+
+    def setup_btn_on_clicked(self):
+        nb_thread = self.nb_cpu_cbb.currentData()
+
 
     def __out_open_folder_btn_on_clicked(self):
         selected = dialog_open_folder()
@@ -248,6 +244,15 @@ class MainWindow(QMainWindow):
 
         # log_lay design
         log_lay.addWidget(self.log_txt)
+        log_cfg_lay = QHBoxLayout()
+        nb_cpu_lbl = QLabel("Choose number thread")
+        self.nb_cpu_cbb = QComboBox()
+        for idx in range(os.cpu_count()):
+            self.nb_cpu_cbb.addItem(str(idx + 1), idx + 1)
+        log_cfg_lay.addWidget(nb_cpu_lbl)
+        log_cfg_lay.addWidget(self.nb_cpu_cbb)
+        log_cfg_lay.addWidget(self.setup_btn)
+        log_lay.addLayout(log_cfg_lay)
         log_btn_lay = QHBoxLayout()
         log_btn_lay.setAlignment(Qt.AlignmentFlag.AlignRight)
         log_btn_lay.addWidget(self.log_clear_btn)
