@@ -1,16 +1,17 @@
-import sys
 import os
-import threading
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QObject, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QTextEdit, QTreeWidgetItem, QLabel, QComboBox
+from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QTextEdit, QTreeWidgetItem, QLabel, QComboBox, \
+    QMessageBox
 from faster_whisper import WhisperModel
 
-from custom_widgets import YTreeWidget, dialog_open_folder, dialog_open_file, create_qtreewidgetitem, av_get_duration
+from custom_widgets import YTreeWidget, dialog_open_folder, dialog_open_file, create_qtreewidgetitem, av_get_duration, WorkerThread, \
+    ProgressDialog
 
 
 class Subtitle:
@@ -35,22 +36,33 @@ class Subtitle:
 
 
 class SpeechToText:
-    def __init__(self):
-        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32", cpu_threads=12)
+    def __init__(self, nb_threads: int, log_func: callable):
+        self.nb_threads = nb_threads
+        self._log_func = log_func
+        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32", cpu_threads=self.nb_threads)
+        self._abort = False
 
-    def process_audio(self, audio_file: Path, output_dir: Path, log_func: callable):
+    def set_abort(self, val):
+        self._abort = val
+
+    def process_audio(self, audio_file: Path, output_dir: Path, update_func: callable) -> bool:
         stem_name = audio_file.stem
         duration = av_get_duration(str(audio_file))
         segments, info = self._model.transcribe(str(audio_file), vad_filter=True)
-        log_func(f"Detect language: {info.language}")
+        self._log_func(f"Detect language: {info.language}")
         subtitles = []
+        update_func(0)
+        self.set_abort(False)
         for segm in segments:
+            if self._abort:
+                return False
             end = segm.end
             if end > duration:
                 continue
             start = segm.start
             text = segm.text
             subtitles.append(Subtitle(text, start, end))
+            update_func(round(end / duration * 100))
 
         out_file = output_dir.joinpath(f"{stem_name}.txt")
         with open(out_file, "w", encoding="utf-8") as f:
@@ -62,6 +74,7 @@ class SpeechToText:
                 f.write(f"{idx}\n")
                 f.write(f"{Subtitle.parse_time(sub.start)} --> {Subtitle.parse_time(sub.end)}\n")
                 f.write(f"{sub.text.strip()}\n\n")
+        return True
 
 
 class MainWindow(QMainWindow):
@@ -98,6 +111,9 @@ class MainWindow(QMainWindow):
 
         self._init_ui()
         self._connect_signal()
+        self._bg_thread: Optional[WorkerThread] = None
+        self._notification: Optional[QMessageBox] = None
+        self._progress_bar: Optional[ProgressDialog] = None
 
     def _connect_signal(self):
         self.in_tree.itemClicked.connect(self.__in_tree_on_item_clicked)
@@ -106,15 +122,46 @@ class MainWindow(QMainWindow):
         self.out_open_folder_btn.clicked.connect(self.__out_open_folder_btn_on_clicked)
         self.log_clear_btn.clicked.connect(self.__log_clear_btn_on_clicked)
         self.process_btn.clicked.connect(self.__process_btn_on_clicked)
+        self.setup_btn.clicked.connect(self.__setup_btn_on_clicked)
 
     def write_log(self, msg: str):
         text = f"{datetime.now().strftime('%d-%b-%Y %H:%M:%S')} - {msg}"
         self.log_txt.append(text)
         QApplication.processEvents()
 
-    def setup_btn_on_clicked(self):
-        nb_thread = self.nb_cpu_cbb.currentData()
+    def __setup_btn_on_clicked(self):
+        self._notification = QMessageBox()
+        self._notification.setIcon(QMessageBox.Icon.Information)
+        self._notification.setWindowTitle("Setup")
+        self._notification.setText("Setting number threads for speed to text")
+        self._notification.setStandardButtons(QMessageBox.StandardButton.NoButton)
+        self._bg_thread = WorkerThread(func=self.__thread_setup)
+        self._bg_thread.started.connect(self.__bg_thread_on_started)
+        self._bg_thread.finished.connect(self.__bg_thread_on_finished)
+        self._bg_thread.start()
 
+    def __bg_thread_on_started(self):
+        if self._notification is not None:
+            self._notification.show()
+        if self._progress_bar is not None:
+            self._progress_bar.show()
+
+    def __bg_thread_on_finished(self):
+        if self._notification is not None:
+            self._notification.close()
+            self._notification = None
+        if self._progress_bar is not None:
+            self._progress_bar.close()
+            self._progress_bar = None
+        self._bg_thread.wait()
+        self._bg_thread = None
+
+    def __thread_setup(self):
+        nb_threads = self.nb_cpu_cbb.currentData()
+        if self.stt is not None and self.stt.nb_threads == nb_threads:
+            self.write_log(f"Already setup {nb_threads} threads, do nothing")
+            return
+        self.stt = SpeechToText(nb_threads, self.write_log)
 
     def __out_open_folder_btn_on_clicked(self):
         selected = dialog_open_folder()
@@ -132,14 +179,16 @@ class MainWindow(QMainWindow):
                 child = parent_item.child(k)
                 file_path = Path(parent_item.text(0)).joinpath(child.text(0))
                 files.append(file_path)
-        speed_to_text = SpeechToText()
         output_path = Path(self.out_dir_txt.toPlainText())
         for file in files:
             self.write_log(f"Process: {file} beginning")
-            speed_to_text.process_audio(file, output_path, self.write_log)
+            self._progress_bar.set_content(str(file))
+            if not self.stt.process_audio(file, output_path, self._progress_bar.set_progress):
+                break
             self.write_log(f"Process: {file} done")
 
-        self.process_btn.setEnabled(True)
+    def __progress_bar_cancel_button_on_clicked(self):
+        self.stt.set_abort(True)
 
     def __process_btn_on_clicked(self):
         out_path = self.out_dir_txt.toPlainText()
@@ -147,9 +196,19 @@ class MainWindow(QMainWindow):
             self.write_log(f"Output folder not exists: {out_path}")
             return
         self.write_log(f"Start processing speed to text, output to folder `{out_path}`")
-        self.process_btn.setEnabled(False)
-        t = threading.Thread(target=self.__thread_process, daemon=True)
-        t.start()
+        if self.stt is None:
+            self.write_log("No configuration was setup yet. Setup first")
+            return
+
+        self._progress_bar = ProgressDialog()
+        self._bg_thread = WorkerThread(func=self.__thread_process)
+        self._bg_thread.started.connect(self.__bg_thread_on_started)
+        self._bg_thread.finished.connect(self.__bg_thread_on_finished)
+        self._progress_bar.cancel_button.clicked.connect(self.__progress_bar_cancel_button_on_clicked)
+        self._bg_thread.start()
+
+    def test(self, val):
+        print(f"test {val}")
 
     def __log_clear_btn_on_clicked(self):
         self.log_txt.setText("")

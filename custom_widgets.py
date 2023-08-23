@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QTreeWidget, QFileDialog, QTreeWidgetItem, QListView
 
 def av_get_duration(file_path: str) -> float:
     with av.open(file_path) as container:
-        return container.duration
+        return container.duration / 1e6
 
 
 def create_qtreewidgetitem(parent: QTreeWidget | QTreeWidgetItem, data: str):
@@ -91,44 +91,53 @@ class YTreeWidget(QTreeWidget):
         self.setStyleSheet(style)
 
 
-class BlockingDialog(QDialog):
-    def __init__(self, content: str, parent=None):
-        super().__init__(parent)
-
-        self.setWindowTitle("Notification")
-        self.setModal(True)
-        self.setFixedSize(300, 300)
-        self.setLayout(QVBoxLayout())
-
-        self.label = QLabel(content)
-        self.layout().addWidget(self.label)
-
-
 class ProgressDialog(QDialog):
-    def __init__(self, content: str, thread: QThread = None, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.thread = thread
 
         self.setWindowTitle("Status")
         self.setFixedSize(400, 200)
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self.setModal(True)
 
         self.layout = QVBoxLayout()
-        self.label = QLabel(f"Progress: {content}")
+        self.label = QLabel()
+        self.label.setWordWrap(True)
         self.progress_bar = QProgressBar()
+        self.progress_bar.setTextVisible(True)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setFormat("0%")
         self.progress_bar.setRange(0, 100)
+        self.progress_bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.clicked.connect(self.__cancel_button_on_clicked)
 
         self.layout.addWidget(self.label)
+        self.layout.addStretch(1)
         self.layout.addWidget(self.progress_bar)
+        self.layout.addStretch(1)
         self.layout.addWidget(self.cancel_button)
-
-        self.cancel_button.clicked.connect(self.cancel_button_on_clicked)
+        self.layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setLayout(self.layout)
 
-    def cancel_button_on_clicked(self):
-        if self.thread is not None and self.thread.isRunning():
-            self.thread.terminate()
-        self.close()
+    def __cancel_button_on_clicked(self):
+        self.progress_bar.setFormat("Cancelling...")
 
-    def set_progress(self, value):
-        self.progress_bar.setValue(value)
+    def set_progress(self, value: int):
+        if self.progress_bar.value() != value:
+            self.progress_bar.setValue(value)
+            self.progress_bar.setFormat(f"{value}%")
+
+    def set_content(self, value: str):
+        self.label.setText(value)
+
+
+class WorkerThread(QThread):
+    def __init__(self, func: callable, args=(), parent=None):
+        super().__init__(parent)
+        self._func = func
+        self._args = args
+
+    def run(self):
+        if self._func is not None:
+            self._func(*self._args)

@@ -1,1 +1,1 @@
-pyinstaller --name Tool --noconsole --collect-data "faster_whisper" --add-data "assets;assets" main.py -y
+pyinstaller --name tool_srt --noconsole --collect-data "faster_whisper" --add-data "assets;assets" tool_srt.py -y
