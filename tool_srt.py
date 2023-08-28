@@ -4,14 +4,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QObject, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QTextEdit, QTreeWidgetItem, QLabel, QComboBox, \
-    QMessageBox
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QTextEdit, QTreeWidgetItem, QLabel,
+                             QComboBox, QMessageBox, QGridLayout)
 from faster_whisper import WhisperModel
 
-from custom_widgets import YTreeWidget, dialog_open_folder, dialog_open_file, create_qtreewidgetitem, av_get_duration, WorkerThread, \
-    ProgressDialog
+from custom_widgets import YTreeWidget, dialog_open_folder, dialog_open_file, create_qtreewidgetitem, av_get_duration, WorkerThread, ProgressDialog
 
 
 class Subtitle:
@@ -36,10 +35,12 @@ class Subtitle:
 
 
 class SpeechToText:
-    def __init__(self, nb_threads: int, log_func: callable):
+    def __init__(self, model_path: str, device: str, nb_threads: int, log_func: callable):
         self.nb_threads = nb_threads
+        self.model_path = model_path
+        self.device = device
         self._log_func = log_func
-        self._model = WhisperModel("large-v2", device="cpu", compute_type="float32", cpu_threads=self.nb_threads)
+        self._model = WhisperModel(model_size_or_path=self.model_path, device=self.device, compute_type="bfloat16", cpu_threads=self.nb_threads)
         self._abort = False
 
     def set_abort(self, val):
@@ -89,6 +90,16 @@ class MainWindow(QMainWindow):
         y = (screen_geometry.height() - window_geometry.height()) // 2
         self.move(x, y)
 
+        self.lang_list = [("Auto", None), ("German", "de"), ("English", "en"), ("Spanish", "es"),
+                          ("French", "fr"), ("Japanese", "ja"), ("Chinese", "zh"), ("Korean", "ko"), ("Vietnamese", "vi")]
+        self.hardware_list = [("Auto", "auto"), ("CPU", "cpu"), ("GPU", "cuda")]
+        self.model_list = []
+        current_dir = Path(__file__).parent.resolve()
+        model_dir = current_dir.joinpath("assets/models")
+        if model_dir.exists():
+            for ele in model_dir.glob("*/*/"):
+                self.model_list.append((ele.name, str(ele)))
+
         self.in_tree = YTreeWidget()
         self.in_add_file_btn = QPushButton("Add file")
         self.in_add_folder_btn = QPushButton("Add folder")
@@ -99,6 +110,9 @@ class MainWindow(QMainWindow):
         self.process_btn = QPushButton("Process")
         self.nb_cpu_cbb = QComboBox()
         self.setup_btn = QPushButton("Setup")
+        self.lang_cbb = QComboBox()
+        self.model_cbb = QComboBox()
+        self.hw_cbb = QComboBox()
 
         # Set attributes for all widget
         self.in_tree.setFixedSize(800, 600)
@@ -108,6 +122,14 @@ class MainWindow(QMainWindow):
         self.log_txt.setReadOnly(True)
         self.out_dir_txt.setReadOnly(True)
         self.out_dir_txt.setPlaceholderText("Output directory")
+        for ele in self.lang_list:
+            self.lang_cbb.addItem(ele[0], ele[1])
+        for ele in self.model_list:
+            self.model_cbb.addItem(ele[0], ele[1])
+        for ele in self.hardware_list:
+            self.hw_cbb.addItem(ele[0], ele[1])
+        for idx in range(os.cpu_count()):
+            self.nb_cpu_cbb.addItem(str(idx + 1), idx + 1)
 
         self._init_ui()
         self._connect_signal()
@@ -123,13 +145,23 @@ class MainWindow(QMainWindow):
         self.log_clear_btn.clicked.connect(self.__log_clear_btn_on_clicked)
         self.process_btn.clicked.connect(self.__process_btn_on_clicked)
         self.setup_btn.clicked.connect(self.__setup_btn_on_clicked)
+        self.hw_cbb.currentIndexChanged.connect(self.__hw_cbb_on_current_index_changed)
 
     def write_log(self, msg: str):
         text = f"{datetime.now().strftime('%d-%b-%Y %H:%M:%S')} - {msg}"
         self.log_txt.append(text)
         QApplication.processEvents()
 
+    def __hw_cbb_on_current_index_changed(self, index: int):
+        if self.hw_cbb.itemText(index) == self.hardware_list[2][0]:
+            self.nb_cpu_cbb.setEnabled(False)
+        else:
+            self.nb_cpu_cbb.setEnabled(True)
+
     def __setup_btn_on_clicked(self):
+        if self.model_cbb.currentData() is None:
+            QMessageBox.critical(self, "Error", "No model was selected")
+            return
         self._notification = QMessageBox()
         self._notification.setIcon(QMessageBox.Icon.Information)
         self._notification.setWindowTitle("Setup")
@@ -158,10 +190,12 @@ class MainWindow(QMainWindow):
 
     def __thread_setup(self):
         nb_threads = self.nb_cpu_cbb.currentData()
-        if self.stt is not None and self.stt.nb_threads == nb_threads:
-            self.write_log(f"Already setup {nb_threads} threads, do nothing")
+        device = self.hw_cbb.currentData()
+        model_path = self.model_cbb.currentData()
+        if self.stt is not None and self.stt.nb_threads == nb_threads and self.stt.device == device and self.stt.model_path == model_path:
+            self.write_log(f"Already setup with this config, do nothing")
             return
-        self.stt = SpeechToText(nb_threads, self.write_log)
+        self.stt = SpeechToText(model_path=model_path, device=device, nb_threads=nb_threads, log_func=self.write_log)
 
     def __out_open_folder_btn_on_clicked(self):
         selected = dialog_open_folder()
@@ -206,9 +240,6 @@ class MainWindow(QMainWindow):
         self._bg_thread.finished.connect(self.__bg_thread_on_finished)
         self._progress_bar.cancel_button.clicked.connect(self.__progress_bar_cancel_button_on_clicked)
         self._bg_thread.start()
-
-    def test(self, val):
-        print(f"test {val}")
 
     def __log_clear_btn_on_clicked(self):
         self.log_txt.setText("")
@@ -303,15 +334,20 @@ class MainWindow(QMainWindow):
 
         # log_lay design
         log_lay.addWidget(self.log_txt)
-        log_cfg_lay = QHBoxLayout()
-        nb_cpu_lbl = QLabel("Choose number thread")
-        self.nb_cpu_cbb = QComboBox()
-        for idx in range(os.cpu_count()):
-            self.nb_cpu_cbb.addItem(str(idx + 1), idx + 1)
-        log_cfg_lay.addWidget(nb_cpu_lbl)
-        log_cfg_lay.addWidget(self.nb_cpu_cbb)
-        log_cfg_lay.addWidget(self.setup_btn)
-        log_lay.addLayout(log_cfg_lay)
+
+        model_cfg_lay = QGridLayout()
+        model_cfg_lay.addWidget(QLabel("Language"), 0 , 0)
+        model_cfg_lay.addWidget(self.lang_cbb, 0, 1)
+        model_cfg_lay.addWidget(QLabel("Model"), 0 ,2)
+        model_cfg_lay.addWidget(self.model_cbb, 0, 3)
+        model_cfg_lay.addWidget(QLabel("Hardware"), 1, 0)
+        model_cfg_lay.addWidget(self.hw_cbb, 1, 1)
+        model_cfg_lay.addWidget(QLabel("Threads"), 1, 2)
+        model_cfg_lay.addWidget(self.nb_cpu_cbb, 1, 3)
+        log_lay.addLayout(model_cfg_lay)
+
+        log_lay.addWidget(self.setup_btn)
+
         log_btn_lay = QHBoxLayout()
         log_btn_lay.setAlignment(Qt.AlignmentFlag.AlignRight)
         log_btn_lay.addWidget(self.log_clear_btn)
