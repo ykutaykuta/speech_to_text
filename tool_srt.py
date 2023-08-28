@@ -63,13 +63,15 @@ class SpeechToText:
                 continue
             start = segm.start
             text = segm.text
+            if not text.endswith("."):
+                text += "."
             subtitles.append(Subtitle(text, start, end))
             update_func(round(end / duration * 100))
 
         out_file = output_dir.joinpath(f"{stem_name}.txt")
         with open(out_file, "w", encoding="utf-8") as f:
             for sub in subtitles:
-                f.write(sub.text)
+                f.write(f"{sub.text}\n")
         out_file = output_dir.joinpath(f"{stem_name}.srt")
         with open(out_file, "w", encoding="utf-8") as f:
             for idx, sub in enumerate(subtitles, start=1):
@@ -171,7 +173,7 @@ class MainWindow(QMainWindow):
         self._notification = QMessageBox()
         self._notification.setIcon(QMessageBox.Icon.Information)
         self._notification.setWindowTitle("Setup")
-        self._notification.setText("Setting number threads for speed to text")
+        self._notification.setText("Setting context speed to text")
         self._notification.setStandardButtons(QMessageBox.StandardButton.NoButton)
         self._bg_thread = WorkerThread(func=self.__thread_setup)
         self._bg_thread.started.connect(self.__bg_thread_on_started)
