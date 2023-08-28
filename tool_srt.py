@@ -103,7 +103,7 @@ class MainWindow(QMainWindow):
         current_dir = Path(__file__).parent.resolve()
         model_dir = current_dir.joinpath("assets/models")
         if model_dir.exists():
-            for ele in model_dir.glob("**/*"):
+            for ele in model_dir.glob("*/**/"):
                 self.model_list.append((ele.name, str(ele)))
 
         self.in_tree = YTreeWidget()
