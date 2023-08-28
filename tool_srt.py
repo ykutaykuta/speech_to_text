@@ -3,6 +3,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
+import subprocess
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
@@ -92,12 +93,17 @@ class MainWindow(QMainWindow):
 
         self.lang_list = [("Auto", None), ("German", "de"), ("English", "en"), ("Spanish", "es"),
                           ("French", "fr"), ("Japanese", "ja"), ("Chinese", "zh"), ("Korean", "ko"), ("Vietnamese", "vi")]
-        self.hardware_list = [("Auto", "auto"), ("CPU", "cpu"), ("GPU", "cuda")]
+        self.hardware_list = [("Auto", "auto"), ("CPU", "cpu")]
+        try:
+            subprocess.check_output('nvidia-smi')
+            self.hardware_list.append(("GPU", "cuda"))
+        except Exception as e:
+            print(f"No cuda found {e}")
         self.model_list = []
         current_dir = Path(__file__).parent.resolve()
         model_dir = current_dir.joinpath("assets/models")
         if model_dir.exists():
-            for ele in model_dir.glob("*/*/"):
+            for ele in model_dir.glob("**/*"):
                 self.model_list.append((ele.name, str(ele)))
 
         self.in_tree = YTreeWidget()
@@ -153,7 +159,7 @@ class MainWindow(QMainWindow):
         QApplication.processEvents()
 
     def __hw_cbb_on_current_index_changed(self, index: int):
-        if self.hw_cbb.itemText(index) == self.hardware_list[2][0]:
+        if self.hw_cbb.itemText(index) == "GPU":
             self.nb_cpu_cbb.setEnabled(False)
         else:
             self.nb_cpu_cbb.setEnabled(True)
