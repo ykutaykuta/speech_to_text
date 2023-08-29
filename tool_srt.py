@@ -71,7 +71,7 @@ class SpeechToText:
         out_file = output_dir.joinpath(f"{stem_name}.txt")
         with open(out_file, "w", encoding="utf-8") as f:
             for sub in subtitles:
-                f.write(f"{sub.text}\n")
+                f.write(f"{sub.text.strip()}\n")
         out_file = output_dir.joinpath(f"{stem_name}.srt")
         with open(out_file, "w", encoding="utf-8") as f:
             for idx, sub in enumerate(subtitles, start=1):
