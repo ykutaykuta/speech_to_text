@@ -62,7 +62,7 @@ class SpeechToText:
             if end > duration:
                 continue
             start = segm.start
-            text = segm.text
+            text = segm.text.strip()
             if not text.endswith("."):
                 text += "."
             subtitles.append(Subtitle(text, start, end))
@@ -71,13 +71,13 @@ class SpeechToText:
         out_file = output_dir.joinpath(f"{stem_name}.txt")
         with open(out_file, "w", encoding="utf-8") as f:
             for sub in subtitles:
-                f.write(f"{sub.text.strip()}\n")
+                f.write(f"{sub.text}\n")
         out_file = output_dir.joinpath(f"{stem_name}.srt")
         with open(out_file, "w", encoding="utf-8") as f:
             for idx, sub in enumerate(subtitles, start=1):
                 f.write(f"{idx}\n")
                 f.write(f"{Subtitle.parse_time(sub.start)} --> {Subtitle.parse_time(sub.end)}\n")
-                f.write(f"{sub.text.strip()}\n\n")
+                f.write(f"{sub.text}\n\n")
         return True
 
 
