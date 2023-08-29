@@ -41,16 +41,16 @@ class SpeechToText:
         self.model_path = model_path
         self.device = device
         self._log_func = log_func
-        self._model = WhisperModel(model_size_or_path=self.model_path, device=self.device, compute_type="bfloat16", cpu_threads=self.nb_threads)
+        self._model = WhisperModel(model_size_or_path=self.model_path, device=self.device, compute_type="float32", cpu_threads=self.nb_threads)
         self._abort = False
 
     def set_abort(self, val):
         self._abort = val
 
-    def process_audio(self, audio_file: Path, output_dir: Path, update_func: callable) -> bool:
+    def process_audio(self, audio_file: Path, output_dir: Path, lang: Optional[str], update_func: callable) -> bool:
         stem_name = audio_file.stem
         duration = av_get_duration(str(audio_file))
-        segments, info = self._model.transcribe(str(audio_file), vad_filter=True)
+        segments, info = self._model.transcribe(str(audio_file), vad_filter=True, language=lang)
         self._log_func(f"Detect language: {info.language}")
         subtitles = []
         update_func(0)
@@ -215,6 +215,7 @@ class MainWindow(QMainWindow):
 
     def __thread_process(self):
         files = []
+        lang = self.lang_cbb.currentData()
         for idx in range(self.in_tree.topLevelItemCount()):
             parent_item = self.in_tree.topLevelItem(idx)
             for k in range(parent_item.childCount()):
@@ -225,7 +226,7 @@ class MainWindow(QMainWindow):
         for file in files:
             self.write_log(f"Process: {file} beginning")
             self._progress_bar.set_content(str(file))
-            if not self.stt.process_audio(file, output_path, self._progress_bar.set_progress):
+            if not self.stt.process_audio(file, output_path, lang, self._progress_bar.set_progress):
                 break
             self.write_log(f"Process: {file} done")
 
