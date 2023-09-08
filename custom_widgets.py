@@ -127,6 +127,7 @@ class ProgressDialog(QDialog):
         if self.progress_bar.value() != value:
             self.progress_bar.setValue(value)
             self.progress_bar.setFormat(f"{value}%")
+            self.update()
 
     def set_content(self, value: str):
         self.label.setText(value)

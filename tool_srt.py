@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Optional
 import subprocess
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QObject, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QTextEdit, QTreeWidgetItem, QLabel,
                              QComboBox, QMessageBox, QGridLayout)
@@ -35,25 +35,34 @@ class Subtitle:
         return ret
 
 
-class SpeechToText:
-    def __init__(self, model_path: str, device: str, nb_threads: int, log_func: callable):
+class SpeechToText(QObject):
+    progress_changed = pyqtSignal(int)
+
+    def __init__(self, model_path: str, device: str, nb_threads: int, log_func: callable, parent = None):
+        super().__init__(parent)
         self.nb_threads = nb_threads
         self.model_path = model_path
         self.device = device
         self._log_func = log_func
         self._model = WhisperModel(model_size_or_path=self.model_path, device=self.device, compute_type="float32", cpu_threads=self.nb_threads)
         self._abort = False
+        self._progress = 0
+
+    def update_progress(self, val):
+        if val != self._progress:
+            self._progress = val
+            self.progress_changed.emit(self._progress)
 
     def set_abort(self, val):
         self._abort = val
 
-    def process_audio(self, audio_file: Path, output_dir: Path, lang: Optional[str], update_func: callable) -> bool:
+    def process_audio(self, audio_file: Path, output_dir: Path, lang: Optional[str]) -> bool:
         stem_name = audio_file.stem
         duration = av_get_duration(str(audio_file))
         segments, info = self._model.transcribe(str(audio_file), vad_filter=True, language=lang)
         self._log_func(f"Detect language: {info.language}")
         subtitles = []
-        update_func(0)
+        self.update_progress(0)
         self.set_abort(False)
         for segm in segments:
             if self._abort:
@@ -66,7 +75,7 @@ class SpeechToText:
             if not text.endswith("."):
                 text += "."
             subtitles.append(Subtitle(text, start, end))
-            update_func(round(end / duration * 100))
+            self.update_progress(round(end / duration * 100))
 
         out_file = output_dir.joinpath(f"{stem_name}.txt")
         with open(out_file, "w", encoding="utf-8") as f:
@@ -226,7 +235,7 @@ class MainWindow(QMainWindow):
         for file in files:
             self.write_log(f"Process: {file} beginning")
             self._progress_bar.set_content(str(file))
-            if not self.stt.process_audio(file, output_path, lang, self._progress_bar.set_progress):
+            if not self.stt.process_audio(file, output_path, lang):
                 break
             self.write_log(f"Process: {file} done")
 
@@ -248,6 +257,7 @@ class MainWindow(QMainWindow):
         self._bg_thread.started.connect(self.__bg_thread_on_started)
         self._bg_thread.finished.connect(self.__bg_thread_on_finished)
         self._progress_bar.cancel_button.clicked.connect(self.__progress_bar_cancel_button_on_clicked)
+        self.stt.progress_changed.connect(self._progress_bar.set_progress)
         self._bg_thread.start()
 
     def __log_clear_btn_on_clicked(self):
