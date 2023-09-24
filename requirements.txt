@@ -1,3 +1,2 @@
 faster-whisper==0.7.1
 PyQt6==6.5.2
-yt-dlp==2023.7.6

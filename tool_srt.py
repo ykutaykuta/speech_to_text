@@ -1,9 +1,9 @@
 import os
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
-import subprocess
 
 from PyQt6.QtCore import Qt, QObject, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
@@ -38,7 +38,7 @@ class Subtitle:
 class SpeechToText(QObject):
     progress_changed = pyqtSignal(int)
 
-    def __init__(self, model_path: str, device: str, nb_threads: int, log_func: callable, parent = None):
+    def __init__(self, model_path: str, device: str, nb_threads: int, log_func: callable, parent=None):
         super().__init__(parent)
         self.nb_threads = nb_threads
         self.model_path = model_path
@@ -355,9 +355,9 @@ class MainWindow(QMainWindow):
         log_lay.addWidget(self.log_txt)
 
         model_cfg_lay = QGridLayout()
-        model_cfg_lay.addWidget(QLabel("Language"), 0 , 0)
+        model_cfg_lay.addWidget(QLabel("Language"), 0, 0)
         model_cfg_lay.addWidget(self.lang_cbb, 0, 1)
-        model_cfg_lay.addWidget(QLabel("Model"), 0 ,2)
+        model_cfg_lay.addWidget(QLabel("Model"), 0, 2)
         model_cfg_lay.addWidget(self.model_cbb, 0, 3)
         model_cfg_lay.addWidget(QLabel("Hardware"), 1, 0)
         model_cfg_lay.addWidget(self.hw_cbb, 1, 1)
