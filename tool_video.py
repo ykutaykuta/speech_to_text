@@ -2,9 +2,9 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame)
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox)
 
-from custom_widgets import dialog_open_folder
+from custom_widgets import dialog_open_folder, do_cmd
 
 
 class MainWindow(QMainWindow):
@@ -22,6 +22,13 @@ class MainWindow(QMainWindow):
         self.font_list = [("Arial", 0), ("Times New Roman", 1), ("DejaVu Serif", 2)]
         self.size_list = [ele for ele in range(30, 41)]
         self.pos_list = [("top left", 0), ("bottom left", 1), ("top right", 2), ("bottom right", 3)]
+        self.current_dir = Path(__file__).parent.resolve()
+        self.tmp_audio = self.current_dir.joinpath("tmp_audio.m4a")
+        self.tmp_video = self.current_dir.joinpath("tmp_video.m4v")
+        self.ffmpeg_path = self.current_dir.joinpath("asserts/bins/ffmpeg.exe")
+        if not self.ffmpeg_path.exists():
+            print(f"ffmpeg not found in {self.ffmpeg_path.parent}")
+            self.close()
 
         self.video_path_txt = QTextEdit()
         self.open_video_btn = QPushButton("Open video")
@@ -125,6 +132,7 @@ class MainWindow(QMainWindow):
         self.open_voice_btn.clicked.connect(self.__open_voice_btn_on_clicked)
         self.open_music_btn.clicked.connect(self.__open_music_btn_on_clicked)
         self.open_sub_btn.clicked.connect(self.__open_sub_btn_on_clicked)
+        self.process_btn.clicked.connect(self.__process_btn_on_clicked)
 
     def __open_video_btn_on_clicked(self):
         selected = dialog_open_folder()
@@ -159,7 +167,46 @@ class MainWindow(QMainWindow):
         self.sub_path_txt.setText(str(path))
 
     def __process_btn_on_clicked(self):
-        pass
+        video_path = Path(self.video_path_txt.toPlainText()).resolve()
+        if not video_path.exists():
+            QMessageBox.critical(self, "Error", "video file path not found!")
+            return
+        music_path = Path(self.music_path_txt.toPlainText()).resolve()
+        if not music_path.exists():
+            QMessageBox.critical(self, "Error", "music background file path not found!")
+            return
+        voice_path = Path(self.voice_path_txt.toPlainText()).resolve()
+        if not voice_path.exists():
+            QMessageBox.critical(self, "Error", "voice file path not found!")
+            return
+        logo_path = Path(self.logo_path_txt.toPlainText()).resolve()
+        if not logo_path.exists():
+            QMessageBox.critical(self, "Error", "logo file path not found!")
+            return
+
+        # transcode audio
+        cmd = [
+            str(self.ffmpeg_path), "-i", str(music_path), "-i", str(voice_path), "-filter_complex",
+            '[0:a][1:a]amix=duration=shortest:weight="0.25 1":normalize=0[audio]', "map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
+            str(self.tmp_audio), "-y"
+        ]
+        do_cmd(cmd)
+
+        # transcode video
+        sub_path = Path(self.sub_path_txt.toPlainText())
+        if not logo_path.exists():
+            print(f"{sub_path} file not found")
+            cmd = [
+                str(self.ffmpeg_path), '-i', str(video_path), ''
+            ]
+        else:
+            pass
+
+
+
+    def closeEvent(self, a0):
+        self.tmp_audio.unlink(missing_ok=True)
+        self.tmp_video.unlink(missing_ok=True)
 
 
 def main() -> int:

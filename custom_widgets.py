@@ -1,3 +1,4 @@
+import subprocess
 from typing import Optional, List
 
 import av
@@ -5,6 +6,19 @@ from PyQt6.QtCore import Qt, QEvent, QThread
 from PyQt6.QtGui import QFont, QIcon
 from PyQt6.QtWidgets import QTreeWidget, QFileDialog, QTreeWidgetItem, QListView, QAbstractItemView, QTreeView, QLabel, QVBoxLayout, QDialog, \
     QProgressBar, QPushButton
+
+
+def do_cmd(command: List) -> int:
+    cmd = " ".join(command)
+    print(cmd)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, shell=True)
+    while True:
+        output = p.stdout.readline()
+        if output == '' and p.poll() is not None:
+            break
+        print(output.strip())
+    rc = p.poll()
+    return rc
 
 
 def av_get_duration(file_path: str) -> float:
