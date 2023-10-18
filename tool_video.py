@@ -1,8 +1,10 @@
 import sys
 from pathlib import Path
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox)
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox,
+                             QCheckBox)
 
 from custom_widgets import dialog_open_folder, do_cmd
 
@@ -18,14 +20,37 @@ class MainWindow(QMainWindow):
         y = (screen_geometry.height() - window_geometry.height()) // 2
         self.move(x, y)
 
-        self.color_list = [("black", 0), ("white", 1)]
-        self.font_list = [("Arial", 0), ("Times New Roman", 1), ("DejaVu Serif", 2)]
-        self.size_list = [ele for ele in range(30, 41)]
-        self.pos_list = [("top left", 0), ("bottom left", 1), ("top right", 2), ("bottom right", 3)]
+        self.color_list = [
+            ("black", 0, "000000"),
+            ("white", 1, "ffffff"),
+            ("red", 2, "0000ff"),
+            ("pink", 3, "cbc0ff"),
+            ("orange", 4, "00a5ff"),
+            ("yellow", 5, "00ffff"),
+            ("purple", 6, "fae6e6"),
+            ("green", 7, "008000"),
+            ("blue", 8, "ff0000"),
+            ("brown", 9, "2a2aa5"),
+            ("gray", 10, "808080"),
+        ]
+        self.font_list = [("Arial", 0), ("Times New Roman", 1), ("DejaVu Serif", 2), ("Console", 3)]
+        self.size_list = [ele for ele in range(20, 41)]
+        margin = 20
+        self.pos_list = [
+            ("top left", 0, f"x={margin}:y={margin}"),
+            ("center left", 1, f"x={margin}:y=(main_h-overlay_h)/2"),
+            ("bottom left", 2, f"x={margin}:y=main_h-overlay_h-{margin}"),
+            ("top center", 3, f"x=(main_w-overlay_w)/2:y={margin}"),
+            ("center", 4, f"x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2"),
+            ("bottom center", 5, f"x=(main_w-overlay_w)/2:y=main_h-overlay_h-{margin}"),
+            ("top right", 6, f"x=main_w-overlay_w-{margin}:y={margin}"),
+            ("center right", 7, f"x=main_w-overlay_w-{margin}:y=(main_h-overlay_h)/2"),
+            ("bottom right", 8, f"x=main_w-overlay_w-{margin}:y=main_h-overlay_h-{margin}")
+        ]
         self.current_dir = Path(__file__).parent.resolve()
         self.tmp_audio = self.current_dir.joinpath("tmp_audio.m4a")
         self.tmp_video = self.current_dir.joinpath("tmp_video.m4v")
-        self.ffmpeg_path = self.current_dir.joinpath("asserts/bins/ffmpeg.exe")
+        self.ffmpeg_path = self.current_dir.joinpath("assets/bins/ffmpeg.exe")
         if not self.ffmpeg_path.exists():
             print(f"ffmpeg not found in {self.ffmpeg_path.parent}")
             self.close()
@@ -47,6 +72,8 @@ class MainWindow(QMainWindow):
         self.open_logo_btn = QPushButton("Open logo")
         self.logo_pos_cbb = QComboBox()
         self.process_btn = QPushButton("Process")
+        self.sub_bold_chk = QCheckBox("Bold")
+        self.sub_italic_chk = QCheckBox("Italic")
 
         txt_w, txt_h = 500, 100
         cbb_w, cbb_h = 600, 50
@@ -179,30 +206,39 @@ class MainWindow(QMainWindow):
         if not voice_path.exists():
             QMessageBox.critical(self, "Error", "voice file path not found!")
             return
-        logo_path = Path(self.logo_path_txt.toPlainText()).resolve()
-        if not logo_path.exists():
-            QMessageBox.critical(self, "Error", "logo file path not found!")
-            return
 
         # transcode audio
         cmd = [
-            str(self.ffmpeg_path), "-i", str(music_path), "-i", str(voice_path), "-filter_complex",
+            str(self.ffmpeg_path), "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
             '[0:a][1:a]amix=duration=shortest:weight="0.25 1":normalize=0[audio]', "map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
-            str(self.tmp_audio), "-y"
+            f'"{self.tmp_audio}"', "-y"
         ]
         do_cmd(cmd)
 
         # transcode video
         sub_path = Path(self.sub_path_txt.toPlainText())
-        if not logo_path.exists():
-            print(f"{sub_path} file not found")
-            cmd = [
-                str(self.ffmpeg_path), '-i', str(video_path), ''
-            ]
-        else:
-            pass
+        logo_path = Path(self.logo_path_txt.toPlainText())
+        logo_pos = self.pos_list[self.logo_pos_cbb.currentData()][2]
+        text_color = self.color_list[self.sub_color_cbb.currentData()][2]
+        border_color = self.color_list[self.sub_border_color_cbb.currentData()][2]
+        font_name = self.font_list[self.sub_font_cbb.currentData()][2]
+        font_size = self.sub_size_cbb.currentData()
+        is_bold = 1 if self.sub_bold_chk.checkState() == Qt.CheckState.Checked else 0
+        is_italic = 1 if self.sub_italic_chk.checkState() == Qt.CheckState.Checked else 0
+        fil = (f"[0:v][1:v]overlay={logo_pos}[v1];[v1]subtitles=f='{sub_path}':force_style='Fontname={font_name},Fontsize={font_size},"
+               f"PrimaryColour=&H00{text_color},OutlineColour=&H00{border_color},Bold={is_bold},Italic={is_italic}'[v2]")
+        cmd = [
+            str(self.ffmpeg_path), '-i', f'"{video_path}"', '-i', f'"{logo_path}"', "-filter_complex", f'"{fil}"', "-map", '"[v2]"', "-c:v", "h264",
+            "-preset", "slow", f'"{self.tmp_video}"', "-y"
+        ]
+        do_cmd(cmd)
 
-
+        # merge audio and video
+        cmd = [
+            str(self.ffmpeg_path), '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a',
+            f'"{video_path.with_stem(f"{video_path.stem}_final")}"', "-y"
+        ]
+        do_cmd(cmd)
 
     def closeEvent(self, a0):
         self.tmp_audio.unlink(missing_ok=True)
