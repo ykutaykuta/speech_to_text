@@ -4,7 +4,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox,
-                             QCheckBox)
+                             QCheckBox, QVBoxLayout)
 
 from custom_widgets import dialog_open_folder, do_cmd
 
@@ -13,7 +13,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Tool Video")
-        self.setFixedSize(1280, 720)
+        self.setFixedSize(1280, 500)
         screen_geometry = QGuiApplication.primaryScreen().availableGeometry()
         window_geometry = self.frameGeometry()
         x = (screen_geometry.width() - window_geometry.width()) // 2
@@ -76,7 +76,7 @@ class MainWindow(QMainWindow):
         self.sub_italic_chk = QCheckBox("Italic")
 
         txt_w, txt_h = 500, 100
-        cbb_w, cbb_h = 600, 50
+        cbb_w, cbb_h = 300, 50
         btn_w, btn_h = 100, 30
         self.video_path_txt.setFixedSize(txt_w, txt_h)
         self.voice_path_txt.setFixedSize(txt_w, txt_h)
@@ -126,7 +126,7 @@ class MainWindow(QMainWindow):
         central_widget.setLayout(main_lay)
 
         left_lay = QGridLayout()
-        right_lay = QGridLayout()
+        right_lay = QVBoxLayout()
         main_lay.addLayout(left_lay)
         main_lay.addSpacing(5)
         line = QFrame()
@@ -145,14 +145,20 @@ class MainWindow(QMainWindow):
         left_lay.addWidget(self.open_logo_btn, 3, 1)
         left_lay.addWidget(self.logo_pos_cbb, 4, 0, 2, 1)
 
-        right_lay.addWidget(self.sub_path_txt, 0, 0)
-        right_lay.addWidget(self.open_sub_btn, 0, 1)
-        right_lay.addWidget(self.sub_font_cbb, 1, 0, 2, 1)
-        right_lay.addWidget(self.sub_size_cbb, 2, 0, 2, 1)
-        right_lay.addWidget(self.sub_color_cbb, 3, 0, 2, 1)
-        right_lay.addWidget(self.sub_border_color_cbb, 4, 0, 2, 1)
-        right_lay.addWidget(self.sub_nb_line_cbb, 5, 0, 2, 1)
-        right_lay.addWidget(self.process_btn, 6, 1)
+        right_h0_lay = QHBoxLayout()
+        right_h0_lay.addWidget(self.sub_path_txt)
+        right_h0_lay.addWidget(self.open_sub_btn)
+        right_lay.addLayout(right_h0_lay)
+        right_h1_lay = QHBoxLayout()
+        right_h1_lay.addWidget(self.sub_font_cbb)
+        right_h1_lay.addWidget(self.sub_size_cbb)
+        right_lay.addLayout(right_h1_lay)
+        right_h2_lay = QHBoxLayout()
+        right_h2_lay.addWidget(self.sub_color_cbb)
+        right_h2_lay.addWidget(self.sub_border_color_cbb)
+        right_lay.addLayout(right_h2_lay)
+        # right_lay.addWidget(self.sub_nb_line_cbb, 5, 0, 2, 1)
+        # right_lay.addWidget(self.process_btn, 6, 1)
 
     def __connect_signal(self):
         self.open_video_btn.clicked.connect(self.__open_video_btn_on_clicked)
