@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self.music_path_txt.setPlaceholderText("music file path")
         self.sub_path_txt.setPlaceholderText("subtitle file path")
         self.logo_path_txt.setPlaceholderText("logo file path")
+        self.process_btn.setFixedSize(btn_w, btn_h)
 
         self.__init_ui()
         self.__connect_signal()
@@ -157,8 +158,11 @@ class MainWindow(QMainWindow):
         right_h2_lay.addWidget(self.sub_color_cbb)
         right_h2_lay.addWidget(self.sub_border_color_cbb)
         right_lay.addLayout(right_h2_lay)
-        # right_lay.addWidget(self.sub_nb_line_cbb, 5, 0, 2, 1)
-        # right_lay.addWidget(self.process_btn, 6, 1)
+        right_h3_lay = QHBoxLayout()
+        right_h3_lay.addWidget(self.sub_bold_chk)
+        right_h3_lay.addWidget(self.sub_italic_chk)
+        right_lay.addLayout(right_h3_lay)
+        right_lay.addWidget(self.process_btn)
 
     def __connect_signal(self):
         self.open_video_btn.clicked.connect(self.__open_video_btn_on_clicked)
