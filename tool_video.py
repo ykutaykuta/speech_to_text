@@ -5,8 +5,9 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox,
                              QCheckBox, QVBoxLayout)
+from typing_extensions import Optional
 
-from custom_widgets import dialog_open_folder, do_cmd
+from custom_widgets import dialog_open_folder, do_cmd, WorkerThread
 
 
 class MainWindow(QMainWindow):
@@ -67,7 +68,6 @@ class MainWindow(QMainWindow):
         self.sub_size_cbb = QComboBox()
         self.sub_color_cbb = QComboBox()
         self.sub_border_color_cbb = QComboBox()
-        self.sub_nb_line_cbb = QComboBox()
         self.logo_path_txt = QTextEdit()
         self.open_logo_btn = QPushButton("Open logo")
         self.logo_pos_cbb = QComboBox()
@@ -89,25 +89,23 @@ class MainWindow(QMainWindow):
         self.open_sub_btn.setFixedSize(btn_w, btn_h)
         self.open_logo_btn.setFixedSize(btn_w, btn_h)
         self.logo_pos_cbb.setFixedSize(cbb_w, cbb_h)
-        self.logo_pos_cbb.addItem("Select logo position", -1)
+        self.logo_pos_cbb.addItem(f"Select logo position, default: {self.pos_list[0][0]}", self.pos_list[0][1])
         for ele in self.pos_list:
             self.logo_pos_cbb.addItem(ele[0], ele[1])
         self.sub_size_cbb.setFixedSize(cbb_w, cbb_h)
-        self.sub_size_cbb.addItem("Select subtitle size", -1)
+        self.sub_size_cbb.addItem(f"Select subtitle size, default: {self.size_list[0]}", self.size_list[0])
         for ele in self.size_list:
             self.sub_size_cbb.addItem(str(ele), ele)
         self.sub_font_cbb.setFixedSize(cbb_w, cbb_h)
-        self.sub_font_cbb.addItem("Select subtitle font", -1)
+        self.sub_font_cbb.addItem(f"Select subtitle font. default: {self.font_list[0][0]}", self.font_list[0][1])
         for ele in self.font_list:
             self.sub_font_cbb.addItem(ele[0], ele[1])
         self.sub_color_cbb.setFixedSize(cbb_w, cbb_h)
-        self.sub_color_cbb.addItem("Select subtitle color", -1)
+        self.sub_color_cbb.addItem(f"Select subtitle color, default: {self.color_list[0][0]}", self.color_list[0][1])
         for ele in self.color_list:
             self.sub_color_cbb.addItem(ele[0], ele[1])
-        self.sub_nb_line_cbb.setFixedSize(cbb_w, cbb_h)
-        self.sub_nb_line_cbb.addItem("Select number of subtitle", -1)
         self.sub_border_color_cbb.setFixedSize(cbb_w, cbb_h)
-        self.sub_border_color_cbb.addItem("Select subtitle border color", -1)
+        self.sub_border_color_cbb.addItem(f"Select border color, default: {self.color_list[0][0]}", self.color_list[0][1])
         for ele in self.color_list:
             self.sub_border_color_cbb.addItem(ele[0], ele[1])
         self.video_path_txt.setPlaceholderText("video file path")
@@ -116,6 +114,9 @@ class MainWindow(QMainWindow):
         self.sub_path_txt.setPlaceholderText("subtitle file path")
         self.logo_path_txt.setPlaceholderText("logo file path")
         self.process_btn.setFixedSize(btn_w, btn_h)
+
+        self._notification: Optional[QMessageBox] = None
+        self._bg_thread: Optional[WorkerThread] = None
 
         self.__init_ui()
         self.__connect_signal()
@@ -171,6 +172,17 @@ class MainWindow(QMainWindow):
         self.open_sub_btn.clicked.connect(self.__open_sub_btn_on_clicked)
         self.process_btn.clicked.connect(self.__process_btn_on_clicked)
 
+    def __bg_thread_on_started(self):
+        if self._notification is not None:
+            self._notification.show()
+
+    def __bg_thread_on_finished(self):
+        if self._notification is not None:
+            self._notification.close()
+            self._notification = None
+        self._bg_thread.wait()
+        self._bg_thread = None
+
     def __open_video_btn_on_clicked(self):
         selected = dialog_open_folder()
         if selected is None:
@@ -203,19 +215,12 @@ class MainWindow(QMainWindow):
         path = Path(selected)
         self.sub_path_txt.setText(str(path))
 
-    def __process_btn_on_clicked(self):
+    def __thread_process(self):
         video_path = Path(self.video_path_txt.toPlainText()).resolve()
-        if not video_path.exists():
-            QMessageBox.critical(self, "Error", "video file path not found!")
-            return
         music_path = Path(self.music_path_txt.toPlainText()).resolve()
-        if not music_path.exists():
-            QMessageBox.critical(self, "Error", "music background file path not found!")
-            return
         voice_path = Path(self.voice_path_txt.toPlainText()).resolve()
-        if not voice_path.exists():
-            QMessageBox.critical(self, "Error", "voice file path not found!")
-            return
+        sub_path = Path(self.sub_path_txt.toPlainText()).resolve()
+        logo_path = Path(self.logo_path_txt.toPlainText()).resolve()
 
         # transcode audio
         cmd = [
@@ -226,8 +231,6 @@ class MainWindow(QMainWindow):
         do_cmd(cmd)
 
         # transcode video
-        sub_path = Path(self.sub_path_txt.toPlainText())
-        logo_path = Path(self.logo_path_txt.toPlainText())
         logo_pos = self.pos_list[self.logo_pos_cbb.currentData()][2]
         text_color = self.color_list[self.sub_color_cbb.currentData()][2]
         border_color = self.color_list[self.sub_border_color_cbb.currentData()][2]
@@ -249,6 +252,30 @@ class MainWindow(QMainWindow):
             f'"{video_path.with_stem(f"{video_path.stem}_final")}"', "-y"
         ]
         do_cmd(cmd)
+
+    def __process_btn_on_clicked(self):
+        video_path = Path(self.video_path_txt.toPlainText()).resolve()
+        if not video_path.exists():
+            QMessageBox.critical(self, "Error", "video file path not found!")
+            return
+        music_path = Path(self.music_path_txt.toPlainText()).resolve()
+        if not music_path.exists():
+            QMessageBox.critical(self, "Error", "music background file path not found!")
+            return
+        voice_path = Path(self.voice_path_txt.toPlainText()).resolve()
+        if not voice_path.exists():
+            QMessageBox.critical(self, "Error", "voice file path not found!")
+            return
+
+        self._notification = QMessageBox()
+        self._notification.setIcon(QMessageBox.Icon.Information)
+        self._notification.setWindowTitle("Setup")
+        self._notification.setText("Setting context speed to text")
+        self._notification.setStandardButtons(QMessageBox.StandardButton.NoButton)
+        self._bg_thread = WorkerThread(func=self.__thread_process())
+        self._bg_thread.started.connect(self.__bg_thread_on_started)
+        self._bg_thread.finished.connect(self.__bg_thread_on_finished)
+        self._bg_thread.start()
 
     def closeEvent(self, a0):
         self.tmp_audio.unlink(missing_ok=True)
