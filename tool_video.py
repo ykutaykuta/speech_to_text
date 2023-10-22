@@ -1,13 +1,13 @@
 import sys
 from pathlib import Path
+from typing import Optional
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox,
                              QCheckBox, QVBoxLayout)
-from typing_extensions import Optional
 
-from custom_widgets import dialog_open_folder, do_cmd, WorkerThread
+from custom_widgets import dialog_open_file, do_cmd, WorkerThread
 
 
 class MainWindow(QMainWindow):
@@ -170,6 +170,7 @@ class MainWindow(QMainWindow):
         self.open_voice_btn.clicked.connect(self.__open_voice_btn_on_clicked)
         self.open_music_btn.clicked.connect(self.__open_music_btn_on_clicked)
         self.open_sub_btn.clicked.connect(self.__open_sub_btn_on_clicked)
+        self.open_logo_btn.clicked.connect(self.__open_logo_btn_on_clicked)
         self.process_btn.clicked.connect(self.__process_btn_on_clicked)
 
     def __bg_thread_on_started(self):
@@ -184,7 +185,7 @@ class MainWindow(QMainWindow):
         self._bg_thread = None
 
     def __open_video_btn_on_clicked(self):
-        selected = dialog_open_folder()
+        selected = dialog_open_file()
         if selected is None:
             return
         selected = selected[0]
@@ -192,7 +193,7 @@ class MainWindow(QMainWindow):
         self.video_path_txt.setText(str(path))
 
     def __open_voice_btn_on_clicked(self):
-        selected = dialog_open_folder()
+        selected = dialog_open_file()
         if selected is None:
             return
         selected = selected[0]
@@ -200,7 +201,7 @@ class MainWindow(QMainWindow):
         self.voice_path_txt.setText(str(path))
 
     def __open_music_btn_on_clicked(self):
-        selected = dialog_open_folder()
+        selected = dialog_open_file()
         if selected is None:
             return
         selected = selected[0]
@@ -208,12 +209,20 @@ class MainWindow(QMainWindow):
         self.music_path_txt.setText(str(path))
 
     def __open_sub_btn_on_clicked(self):
-        selected = dialog_open_folder()
+        selected = dialog_open_file()
         if selected is None:
             return
         selected = selected[0]
         path = Path(selected)
         self.sub_path_txt.setText(str(path))
+
+    def __open_logo_btn_on_clicked(self):
+        selected = dialog_open_file()
+        if selected is None:
+            return
+        selected = selected[0]
+        path = Path(selected)
+        self.logo_path_txt.setText(str(path))
 
     def __thread_process(self):
         video_path = Path(self.video_path_txt.toPlainText()).resolve()
@@ -225,7 +234,7 @@ class MainWindow(QMainWindow):
         # transcode audio
         cmd = [
             str(self.ffmpeg_path), "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
-            '[0:a][1:a]amix=duration=shortest:weight="0.25 1":normalize=0[audio]', "map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
+            '[0:a][1:a]amix=duration=shortest:weights="0.25 1":normalize=0[audio]', "-map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
             f'"{self.tmp_audio}"', "-y"
         ]
         do_cmd(cmd)
@@ -234,11 +243,12 @@ class MainWindow(QMainWindow):
         logo_pos = self.pos_list[self.logo_pos_cbb.currentData()][2]
         text_color = self.color_list[self.sub_color_cbb.currentData()][2]
         border_color = self.color_list[self.sub_border_color_cbb.currentData()][2]
-        font_name = self.font_list[self.sub_font_cbb.currentData()][2]
+        font_name = self.font_list[self.sub_font_cbb.currentData()][0]
         font_size = self.sub_size_cbb.currentData()
         is_bold = 1 if self.sub_bold_chk.checkState() == Qt.CheckState.Checked else 0
         is_italic = 1 if self.sub_italic_chk.checkState() == Qt.CheckState.Checked else 0
-        fil = (f"[0:v][1:v]overlay={logo_pos}[v1];[v1]subtitles=f='{sub_path}':force_style='Fontname={font_name},Fontsize={font_size},"
+        sub_path_str = sub_path.as_posix().replace(":", "\:")
+        fil = (f"[0:v][1:v]overlay={logo_pos}[v1];[v1]subtitles=f='{sub_path_str}':force_style='Fontname={font_name},Fontsize={font_size},"
                f"PrimaryColour=&H00{text_color},OutlineColour=&H00{border_color},Bold={is_bold},Italic={is_italic}'[v2]")
         cmd = [
             str(self.ffmpeg_path), '-i', f'"{video_path}"', '-i', f'"{logo_path}"', "-filter_complex", f'"{fil}"', "-map", '"[v2]"', "-c:v", "h264",
@@ -270,9 +280,9 @@ class MainWindow(QMainWindow):
         self._notification = QMessageBox()
         self._notification.setIcon(QMessageBox.Icon.Information)
         self._notification.setWindowTitle("Setup")
-        self._notification.setText("Setting context speed to text")
+        self._notification.setText("Processing video")
         self._notification.setStandardButtons(QMessageBox.StandardButton.NoButton)
-        self._bg_thread = WorkerThread(func=self.__thread_process())
+        self._bg_thread = WorkerThread(func=self.__thread_process)
         self._bg_thread.started.connect(self.__bg_thread_on_started)
         self._bg_thread.finished.connect(self.__bg_thread_on_finished)
         self._bg_thread.start()
