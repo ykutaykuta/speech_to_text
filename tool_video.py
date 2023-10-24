@@ -6,9 +6,9 @@ from typing import Optional
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox,
-                             QCheckBox, QVBoxLayout)
+                             QCheckBox, QVBoxLayout, QSlider)
 
-from custom_widgets import dialog_open_file, do_cmd, WorkerThread
+from custom_widgets import dialog_open_file, do_cmd, WorkerThread, YSlider
 
 
 class MainWindow(QMainWindow):
@@ -76,6 +76,8 @@ class MainWindow(QMainWindow):
         self.sub_bold_chk = QCheckBox("Bold")
         self.sub_italic_chk = QCheckBox("Italic")
         self.gpu_chk = QCheckBox("GPU")
+        self.music_weight_sld = YSlider(0, 10, 1)
+        self.voice_weight_sld = YSlider(0, 10, 1)
         try:
             subprocess.check_output('nvidia-smi')
         except Exception as e:
@@ -171,7 +173,10 @@ class MainWindow(QMainWindow):
         right_h3_lay.addWidget(self.sub_italic_chk)
         right_h3_lay.addWidget(self.gpu_chk)
         right_lay.addLayout(right_h3_lay)
-        right_lay.addWidget(self.process_btn)
+        right_h4_lay = QHBoxLayout()
+        right_h4_lay.addWidget(self.music_weight_sld)
+        right_h4_lay.addWidget(self.process_btn)
+        right_lay.addLayout(right_h4_lay)
 
     def __connect_signal(self):
         self.open_video_btn.clicked.connect(self.__open_video_btn_on_clicked)

@@ -2,10 +2,10 @@ import subprocess
 from typing import Optional, List
 
 import av
-from PyQt6.QtCore import Qt, QEvent, QThread
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtCore import Qt, QEvent, QThread, QObject, QPoint
+from PyQt6.QtGui import QFont, QIcon, QPainter
 from PyQt6.QtWidgets import QTreeWidget, QFileDialog, QTreeWidgetItem, QListView, QAbstractItemView, QTreeView, QLabel, QVBoxLayout, QDialog, \
-    QProgressBar, QPushButton
+    QProgressBar, QPushButton, QSlider, QStyle
 
 
 def do_cmd(command: List) -> int:
@@ -156,3 +156,55 @@ class WorkerThread(QThread):
     def run(self):
         if self._func is not None:
             self._func(*self._args)
+
+
+class YSlider(QSlider):
+    def __init__(self, min_val: int, max_val: int, step_val: int, parent: QObject = None):
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.setFixedHeight(80)
+        self.setRange(min_val, max_val)
+        self.setTickPosition(QSlider.TickPosition.NoTicks)
+        self.setTickInterval(step_val)
+        self.setValue(max_val)
+        self.values = [str(ele / 10) for ele in range(min_val, max_val + 1, step_val)]
+        css = f"""
+        QSlider::groove:horizontal {{
+            border: 1px solid DimGray;
+            height: {self.height() // 5}px;
+            background: LightGray;
+            margin: 0px;
+            border-radius: 3px;
+        }}
+        QSlider::handle:horizontal {{
+            background: DodgerBlue;
+            border: 1px solid DarkBlue;
+            width: {self.height() // 5}px;
+            height: {self.height() // 5}px;
+            border-radius: 3px;
+        }}
+        """
+        print(css)
+        self.setStyleSheet(css)
+
+    def get_value(self) -> float:
+        val = self.value()
+        return val / 10
+
+    def mousePressEvent(self, ev):
+        super().mouseMoveEvent(ev)
+        if ev.button() == Qt.MouseButton.LeftButton:
+            x = ev.pos().x()
+            value = self.minimum() + x / self.width() * (self.maximum() - self.minimum())
+            self.setValue(round(value))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+
+        hint_size = self.minimumSizeHint()
+        painter = QPainter(self)
+        painter.setPen(Qt.GlobalColor.black)
+        for idx, val in enumerate(self.values):
+            s = self.fontMetrics().size(Qt.TextFlag.TextSingleLine, val)
+            w, h = s.width(), s.height()
+            pos = QStyle.sliderPositionFromValue(self.minimum(), self.maximum(), idx, self.width() - hint_size.width())
+            painter.drawText(QPoint(hint_size.width() // 2 + pos - w // 2, h), val)
