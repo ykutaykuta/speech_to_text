@@ -1,3 +1,4 @@
+import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
@@ -74,6 +75,12 @@ class MainWindow(QMainWindow):
         self.process_btn = QPushButton("Process")
         self.sub_bold_chk = QCheckBox("Bold")
         self.sub_italic_chk = QCheckBox("Italic")
+        self.gpu_chk = QCheckBox("GPU")
+        try:
+            subprocess.check_output('nvidia-smi')
+        except Exception as e:
+            self.gpu_chk.setEnabled(False)
+            print(f"No cuda found {e}")
 
         txt_w, txt_h = 500, 100
         cbb_w, cbb_h = 300, 50
@@ -162,6 +169,7 @@ class MainWindow(QMainWindow):
         right_h3_lay = QHBoxLayout()
         right_h3_lay.addWidget(self.sub_bold_chk)
         right_h3_lay.addWidget(self.sub_italic_chk)
+        right_h3_lay.addWidget(self.gpu_chk)
         right_lay.addLayout(right_h3_lay)
         right_lay.addWidget(self.process_btn)
 
@@ -231,6 +239,12 @@ class MainWindow(QMainWindow):
         sub_path = Path(self.sub_path_txt.toPlainText()).resolve()
         logo_path = Path(self.logo_path_txt.toPlainText()).resolve()
 
+        idx = 0
+        out_video_path = voice_path.with_name(f"{voice_path.stem}_{idx}.mp4")
+        while out_video_path.exists():
+            idx += 1
+            out_video_path.rename(f"{voice_path.stem}_{idx}.mp4")
+
         # transcode audio
         cmd = [
             str(self.ffmpeg_path), "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
@@ -247,19 +261,25 @@ class MainWindow(QMainWindow):
         font_size = self.sub_size_cbb.currentData()
         is_bold = 1 if self.sub_bold_chk.checkState() == Qt.CheckState.Checked else 0
         is_italic = 1 if self.sub_italic_chk.checkState() == Qt.CheckState.Checked else 0
-        sub_path_str = sub_path.as_posix().replace(":", "\:")
-        fil = (f"[0:v][1:v]overlay={logo_pos}[v1];[v1]subtitles=f='{sub_path_str}':force_style='Fontname={font_name},Fontsize={font_size},"
+        using_gpu = self.gpu_chk.checkState() == Qt.CheckState.Checked
+        sub_path_str = sub_path.as_posix().replace(":", r"\:")
+        overlay_fil = "overlay"
+        if using_gpu:
+            overlay_fil = "overlay_cuda"
+        fil = (f"[0:v][1:v]{overlay_fil}={logo_pos}[v1];[v1]subtitles=f='{sub_path_str}':force_style='Fontname={font_name},Fontsize={font_size},"
                f"PrimaryColour=&H00{text_color},OutlineColour=&H00{border_color},Bold={is_bold},Italic={is_italic}'[v2]")
-        cmd = [
-            str(self.ffmpeg_path), '-i', f'"{video_path}"', '-i', f'"{logo_path}"', "-filter_complex", f'"{fil}"', "-map", '"[v2]"', "-c:v", "h264",
-            "-preset", "slow", f'"{self.tmp_video}"', "-y"
-        ]
+        h264_codec = "libx264"
+        cmd = [str(self.ffmpeg_path)]
+        if using_gpu:
+            h264_codec = "h264_nvenc"
+            cmd += ["-hwaccel", "cuda"]
+        cmd += ['-i', f'"{video_path}"', '-i', f'"{logo_path}"', "-filter_complex", f'"{fil}"', "-map", '"[v2]"', "-c:v", {h264_codec}, "-preset",
+                "slow", f'"{self.tmp_video}"', "-y"]
         do_cmd(cmd)
 
         # merge audio and video
         cmd = [
-            str(self.ffmpeg_path), '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a',
-            f'"{video_path.with_stem(f"{video_path.stem}_final")}"', "-y"
+            str(self.ffmpeg_path), '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a', f'"{out_video_path}"', "-y"
         ]
         do_cmd(cmd)
 
