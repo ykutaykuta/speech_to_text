@@ -1,1 +1,1 @@
-pyinstaller --name tool_srt --collect-data "faster_whisper" --add-data "assets/bins;assets/bins" --add-data "assets/images;assets/images" tool_srt.py -y
+pyinstaller tool.spec -y

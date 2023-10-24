@@ -50,8 +50,8 @@ class MainWindow(QMainWindow):
             ("bottom right", 8, f"x=main_w-overlay_w-{margin}:y=main_h-overlay_h-{margin}")
         ]
         self.current_dir = Path(__file__).parent.resolve()
-        self.tmp_audio = self.current_dir.joinpath("tmp_audio.m4a")
-        self.tmp_video = self.current_dir.joinpath("tmp_video.m4v")
+        self.tmp_audio = self.current_dir.joinpath("tmp_audio.mp4")
+        self.tmp_video = self.current_dir.joinpath("tmp_video.mp4")
         self.ffmpeg_path = self.current_dir.joinpath("assets/bins/ffmpeg.exe")
         if not self.ffmpeg_path.exists():
             print(f"ffmpeg not found in {self.ffmpeg_path.parent}")
@@ -243,12 +243,12 @@ class MainWindow(QMainWindow):
         out_video_path = voice_path.with_name(f"{voice_path.stem}_{idx}.mp4")
         while out_video_path.exists():
             idx += 1
-            out_video_path.rename(f"{voice_path.stem}_{idx}.mp4")
+            out_video_path = voice_path.with_name(f"{voice_path.stem}_{idx}.mp4")
 
         # transcode audio
         cmd = [
-            str(self.ffmpeg_path), "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
-            '[0:a][1:a]amix=duration=shortest:weights="0.25 1":normalize=0[audio]', "-map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
+            str(self.ffmpeg_path), "-stream_loop", "-1", "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
+            '[0:a][1:a]amix=duration=shortest[audio]', "-map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
             f'"{self.tmp_audio}"', "-y"
         ]
         do_cmd(cmd)
@@ -263,23 +263,23 @@ class MainWindow(QMainWindow):
         is_italic = 1 if self.sub_italic_chk.checkState() == Qt.CheckState.Checked else 0
         using_gpu = self.gpu_chk.checkState() == Qt.CheckState.Checked
         sub_path_str = sub_path.as_posix().replace(":", r"\:")
-        overlay_fil = "overlay"
+        overlay_fil = f"[0:v][1:v]overlay={logo_pos}[v1];"
         if using_gpu:
-            overlay_fil = "overlay_cuda"
-        fil = (f"[0:v][1:v]{overlay_fil}={logo_pos}[v1];[v1]subtitles=f='{sub_path_str}':force_style='Fontname={font_name},Fontsize={font_size},"
+            overlay_fil = f"[0:v]hwupload_cuda[main];[1:v]hwupload_cuda[logo];[main][logo]overlay_cuda={logo_pos},hwdownload[v1]"
+        fil = (f"{overlay_fil};[v1]subtitles=f='{sub_path_str}':force_style='Fontname={font_name},Fontsize={font_size},"
                f"PrimaryColour=&H00{text_color},OutlineColour=&H00{border_color},Bold={is_bold},Italic={is_italic}'[v2]")
-        h264_codec = "libx264"
+        h264_encoder = "libx264"
         cmd = [str(self.ffmpeg_path)]
         if using_gpu:
-            h264_codec = "h264_nvenc"
-            cmd += ["-hwaccel", "cuda"]
-        cmd += ['-i', f'"{video_path}"', '-i', f'"{logo_path}"', "-filter_complex", f'"{fil}"', "-map", '"[v2]"', "-c:v", {h264_codec}, "-preset",
+            h264_encoder = "h264_nvenc"
+        cmd += ['-i', f'"{video_path}"', '-i', f'"{logo_path}"', "-filter_complex", f'"{fil}"', "-map", '"[v2]"', "-c:v", h264_encoder, "-preset",
                 "slow", f'"{self.tmp_video}"', "-y"]
         do_cmd(cmd)
 
         # merge audio and video
         cmd = [
-            str(self.ffmpeg_path), '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a', f'"{out_video_path}"', "-y"
+            str(self.ffmpeg_path), '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a', "-c", "copy",
+            f'"{out_video_path}"', "-y"
         ]
         do_cmd(cmd)
 
