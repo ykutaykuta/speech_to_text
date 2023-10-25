@@ -159,31 +159,33 @@ class WorkerThread(QThread):
 
 
 class YSlider(QSlider):
-    def __init__(self, min_val: int, max_val: int, step_val: int, parent: QObject = None):
+    def __init__(self, min_val: int, max_val: int, step_val: int, title: str = "title", width: int = 400, height: int = 50, parent: QObject = None):
         super().__init__(Qt.Orientation.Horizontal, parent)
-        self.setFixedHeight(80)
+        self.setFixedSize(width, height)
         self.setRange(min_val, max_val)
         self.setTickPosition(QSlider.TickPosition.NoTicks)
         self.setTickInterval(step_val)
         self.setValue(max_val)
         self.values = [str(ele / 10) for ele in range(min_val, max_val + 1, step_val)]
+        self.margin = 10
+        self.title = title
         css = f"""
         QSlider::groove:horizontal {{
             border: 1px solid DimGray;
             height: {self.height() // 5}px;
+            width: {self.width() - self.margin * 2}px;
             background: LightGray;
             margin: 0px;
-            border-radius: 3px;
+            border-radius: {self.height() // 10}px;
         }}
         QSlider::handle:horizontal {{
             background: DodgerBlue;
             border: 1px solid DarkBlue;
             width: {self.height() // 5}px;
             height: {self.height() // 5}px;
-            border-radius: 3px;
+            border-radius: {self.height() // 10}px;
         }}
         """
-        print(css)
         self.setStyleSheet(css)
 
     def get_value(self) -> float:
@@ -197,14 +199,27 @@ class YSlider(QSlider):
             value = self.minimum() + x / self.width() * (self.maximum() - self.minimum())
             self.setValue(round(value))
 
+    def mouseMoveEvent(self, ev):
+        super().mouseMoveEvent(ev)
+        x = ev.pos().x()
+        value = self.minimum() + x / self.width() * (self.maximum() - self.minimum())
+        self.setValue(round(value))
+
+    def mouseReleaseEvent(self, ev):
+        super().mouseMoveEvent(ev)
+        if ev.button() == Qt.MouseButton.LeftButton:
+            x = ev.pos().x()
+            value = self.minimum() + x / self.width() * (self.maximum() - self.minimum())
+            self.setValue(round(value))
+
     def paintEvent(self, event):
         super().paintEvent(event)
-
-        hint_size = self.minimumSizeHint()
         painter = QPainter(self)
-        painter.setPen(Qt.GlobalColor.black)
+        s = self.fontMetrics().size(Qt.TextFlag.TextSingleLine, self.title)
+        w, h = s.width(), s.height()
+        painter.drawText(QPoint((self.width() - w) // 2, self.height()), self.title)
         for idx, val in enumerate(self.values):
             s = self.fontMetrics().size(Qt.TextFlag.TextSingleLine, val)
             w, h = s.width(), s.height()
-            pos = QStyle.sliderPositionFromValue(self.minimum(), self.maximum(), idx, self.width() - hint_size.width())
-            painter.drawText(QPoint(hint_size.width() // 2 + pos - w // 2, h), val)
+            pos = self.margin + QStyle.sliderPositionFromValue(self.minimum(), self.maximum(), idx, self.width() - self.margin * 2)
+            painter.drawText(QPoint(pos - w // 2, h), val)

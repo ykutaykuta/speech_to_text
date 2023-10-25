@@ -76,8 +76,8 @@ class MainWindow(QMainWindow):
         self.sub_bold_chk = QCheckBox("Bold")
         self.sub_italic_chk = QCheckBox("Italic")
         self.gpu_chk = QCheckBox("GPU")
-        self.music_weight_sld = YSlider(0, 10, 1)
-        self.voice_weight_sld = YSlider(0, 10, 1)
+        self.music_weight_sld = YSlider(0, 10, 1, "Music volume", width=600)
+        self.voice_weight_sld = YSlider(0, 10, 1, "Voice volume", width=600)
         try:
             subprocess.check_output('nvidia-smi')
         except Exception as e:
@@ -174,9 +174,10 @@ class MainWindow(QMainWindow):
         right_h3_lay.addWidget(self.gpu_chk)
         right_lay.addLayout(right_h3_lay)
         right_h4_lay = QHBoxLayout()
-        right_h4_lay.addWidget(self.music_weight_sld)
-        right_h4_lay.addWidget(self.process_btn)
-        right_lay.addLayout(right_h4_lay)
+        right_lay.addWidget(self.music_weight_sld)
+        right_lay.addWidget(self.voice_weight_sld)
+        # right_lay.addLayout(right_h4_lay)
+        right_lay.addWidget(self.process_btn)
 
     def __connect_signal(self):
         self.open_video_btn.clicked.connect(self.__open_video_btn_on_clicked)
@@ -251,9 +252,12 @@ class MainWindow(QMainWindow):
             out_video_path = voice_path.with_name(f"{voice_path.stem}_{idx}.mp4")
 
         # transcode audio
+        music_weight = self.music_weight_sld.get_value()
+        voice_weight = self.voice_weight_sld.get_value()
+        weights = f"weights=[{music_weight:.1f} {voice_weight:.1f}]"
         cmd = [
             str(self.ffmpeg_path), "-stream_loop", "-1", "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
-            '[0:a][1:a]amix=duration=shortest[audio]', "-map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
+            f'[0:a][1:a]amix=duration=shortest:{weights}[audio]', "-map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
             f'"{self.tmp_audio}"', "-y"
         ]
         do_cmd(cmd)
