@@ -8,7 +8,7 @@ from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox,
                              QCheckBox, QVBoxLayout, QSlider)
 
-from custom_widgets import dialog_open_file, do_cmd, WorkerThread, YSlider
+from custom_widgets import dialog_open_file, do_cmd, WorkerThread, YSlider, dialog_open_folder
 
 
 class MainWindow(QMainWindow):
@@ -57,6 +57,8 @@ class MainWindow(QMainWindow):
             print(f"ffmpeg not found in {self.ffmpeg_path.parent}")
             self.close()
 
+        self.out_path_txt = QTextEdit()
+        self.out_path_btn = QPushButton("Output folder")
         self.video_path_txt = QTextEdit()
         self.open_video_btn = QPushButton("Open video")
         self.voice_path_txt = QTextEdit()
@@ -84,14 +86,16 @@ class MainWindow(QMainWindow):
             self.gpu_chk.setEnabled(False)
             print(f"No cuda found {e}")
 
-        txt_w, txt_h = 500, 100
+        txt_w, txt_h = 500, 65
         cbb_w, cbb_h = 300, 50
         btn_w, btn_h = 100, 30
+        self.out_path_txt.setFixedSize(txt_w, txt_h)
         self.video_path_txt.setFixedSize(txt_w, txt_h)
         self.voice_path_txt.setFixedSize(txt_w, txt_h)
         self.music_path_txt.setFixedSize(txt_w, txt_h)
         self.sub_path_txt.setFixedSize(txt_w, txt_h)
         self.logo_path_txt.setFixedSize(txt_w, txt_h)
+        self.out_path_btn.setFixedSize(btn_w, btn_h)
         self.open_video_btn.setFixedSize(btn_w, btn_h)
         self.open_voice_btn.setFixedSize(btn_w, btn_h)
         self.open_music_btn.setFixedSize(btn_w, btn_h)
@@ -117,6 +121,7 @@ class MainWindow(QMainWindow):
         self.sub_border_color_cbb.addItem(f"Select border color, default: {self.color_list[0][0]}", self.color_list[0][1])
         for ele in self.color_list:
             self.sub_border_color_cbb.addItem(ele[0], ele[1])
+        self.out_path_txt.setPlaceholderText("output video path")
         self.video_path_txt.setPlaceholderText("video file path")
         self.voice_path_txt.setPlaceholderText("voice file path")
         self.music_path_txt.setPlaceholderText("music file path")
@@ -154,7 +159,9 @@ class MainWindow(QMainWindow):
         left_lay.addWidget(self.open_music_btn, 2, 1)
         left_lay.addWidget(self.logo_path_txt, 3, 0)
         left_lay.addWidget(self.open_logo_btn, 3, 1)
-        left_lay.addWidget(self.logo_pos_cbb, 4, 0, 2, 1)
+        left_lay.addWidget(self.out_path_txt, 4, 0)
+        left_lay.addWidget(self.out_path_btn, 4, 1)
+        left_lay.addWidget(self.logo_pos_cbb, 5, 0, 2, 1)
 
         right_h0_lay = QHBoxLayout()
         right_h0_lay.addWidget(self.sub_path_txt)
@@ -186,6 +193,7 @@ class MainWindow(QMainWindow):
         self.open_sub_btn.clicked.connect(self.__open_sub_btn_on_clicked)
         self.open_logo_btn.clicked.connect(self.__open_logo_btn_on_clicked)
         self.process_btn.clicked.connect(self.__process_btn_on_clicked)
+        self.out_path_btn.clicked.connect(self.__open_output_btn_on_clicked)
 
     def __bg_thread_on_started(self):
         if self._notification is not None:
@@ -197,6 +205,14 @@ class MainWindow(QMainWindow):
             self._notification = None
         self._bg_thread.wait()
         self._bg_thread = None
+
+    def __open_output_btn_on_clicked(self):
+        selected = dialog_open_folder()
+        if selected is None:
+            return
+        selected = selected[0]
+        path = Path(selected)
+        self.out_path_txt.setText(str(path))
 
     def __open_video_btn_on_clicked(self):
         selected = dialog_open_file()
@@ -244,12 +260,13 @@ class MainWindow(QMainWindow):
         voice_path = Path(self.voice_path_txt.toPlainText()).resolve()
         sub_path = Path(self.sub_path_txt.toPlainText()).resolve()
         logo_path = Path(self.logo_path_txt.toPlainText()).resolve()
+        output_path = Path(self.out_path_txt.toPlainText()).resolve()
 
         idx = 0
-        out_video_path = voice_path.with_name(f"{voice_path.stem}_{idx}.mp4")
+        out_video_path = output_path.joinpath(f"{voice_path.stem}_{idx}.mp4")
         while out_video_path.exists():
             idx += 1
-            out_video_path = voice_path.with_name(f"{voice_path.stem}_{idx}.mp4")
+            out_video_path = output_path.joinpath(f"{voice_path.stem}_{idx}.mp4")
 
         # transcode audio
         music_weight = self.music_weight_sld.get_value()
@@ -304,6 +321,10 @@ class MainWindow(QMainWindow):
         voice_path = Path(self.voice_path_txt.toPlainText()).resolve()
         if not voice_path.exists():
             QMessageBox.critical(self, "Error", "voice file path not found!")
+            return
+        out_path = Path(self.out_path_txt.toPlainText()).resolve()
+        if not out_path.exists():
+            QMessageBox.critical(self, "Error", "output video path not found!")
             return
 
         self._notification = QMessageBox()
