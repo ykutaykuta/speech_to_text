@@ -6,7 +6,7 @@ from typing import Optional
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QGridLayout, QTextEdit, QPushButton, QComboBox, QFrame, QMessageBox,
-                             QCheckBox, QVBoxLayout, QSlider)
+                             QCheckBox, QVBoxLayout)
 
 from custom_widgets import dialog_open_file, do_cmd, WorkerThread, YSlider, dialog_open_folder
 
@@ -271,7 +271,7 @@ class MainWindow(QMainWindow):
         # transcode audio
         music_weight = self.music_weight_sld.get_value()
         voice_weight = self.voice_weight_sld.get_value()
-        weights = f"weights=[{music_weight:.1f} {voice_weight:.1f}]"
+        weights = f'weights="{music_weight:.1f} {voice_weight:.1f}"'
         cmd = [
             str(self.ffmpeg_path), "-stream_loop", "-1", "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
             f'[0:a][1:a]amix=duration=shortest:{weights}[audio]', "-map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
@@ -304,8 +304,8 @@ class MainWindow(QMainWindow):
 
         # merge audio and video
         cmd = [
-            str(self.ffmpeg_path), '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a', "-c", "copy",
-            f'"{out_video_path}"', "-y"
+            str(self.ffmpeg_path), '-stream_loop', '-1', '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a', "-c",
+            "copy", '-shortest', f'"{out_video_path}"', "-y"
         ]
         do_cmd(cmd)
 
