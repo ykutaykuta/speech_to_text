@@ -273,7 +273,7 @@ class MainWindow(QMainWindow):
         voice_weight = self.voice_weight_sld.get_value()
         weights = f'weights="{music_weight:.1f} {voice_weight:.1f}"'
         cmd = [
-            str(self.ffmpeg_path), "-stream_loop", "-1", "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
+            f'"{str(self.ffmpeg_path)}"', "-stream_loop", "-1", "-i", f'"{music_path}"', "-i", f'"{voice_path}"', "-filter_complex",
             f'[0:a][1:a]amix=duration=shortest:{weights}[audio]', "-map", '"[audio]"', "-c:a", "aac", "-ac", "2", "-ar", "48000",
             f'"{self.tmp_audio}"', "-y"
         ]
@@ -289,13 +289,13 @@ class MainWindow(QMainWindow):
         is_italic = 1 if self.sub_italic_chk.checkState() == Qt.CheckState.Checked else 0
         using_gpu = self.gpu_chk.checkState() == Qt.CheckState.Checked
         sub_path_str = sub_path.as_posix().replace(":", r"\:")
-        overlay_fil = f"[0:v][1:v]overlay={logo_pos}[v1];"
+        overlay_fil = f"[0:v][1:v]overlay={logo_pos}[v1]"
         if using_gpu:
             overlay_fil = f"[0:v]hwupload_cuda[main];[1:v]hwupload_cuda[logo];[main][logo]overlay_cuda={logo_pos},hwdownload[v1]"
         fil = (f"{overlay_fil};[v1]subtitles=f='{sub_path_str}':force_style='Fontname={font_name},Fontsize={font_size},"
                f"PrimaryColour=&H00{text_color},OutlineColour=&H00{border_color},Bold={is_bold},Italic={is_italic}'[v2]")
         h264_encoder = "libx264"
-        cmd = [str(self.ffmpeg_path)]
+        cmd = [f'"{str(self.ffmpeg_path)}"']
         if using_gpu:
             h264_encoder = "h264_nvenc"
         cmd += ['-i', f'"{video_path}"', '-i', f'"{logo_path}"', "-filter_complex", f'"{fil}"', "-map", '"[v2]"', "-c:v", h264_encoder, "-preset",
@@ -304,7 +304,7 @@ class MainWindow(QMainWindow):
 
         # merge audio and video
         cmd = [
-            str(self.ffmpeg_path), '-stream_loop', '-1', '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a', "-c",
+            f'"{str(self.ffmpeg_path)}"', '-stream_loop', '-1', '-i', f'"{self.tmp_video}"', "-i", f'"{self.tmp_audio}"', '-map', '0:v', '-map', '1:a', "-c",
             "copy", '-shortest', f'"{out_video_path}"', "-y"
         ]
         do_cmd(cmd)
