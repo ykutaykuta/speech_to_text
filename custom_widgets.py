@@ -2,6 +2,7 @@ import subprocess
 from typing import Optional, List
 
 import av
+import srt
 from PyQt6.QtCore import Qt, QEvent, QThread, QObject, QPoint
 from PyQt6.QtGui import QFont, QIcon, QPainter
 from PyQt6.QtWidgets import QTreeWidget, QFileDialog, QTreeWidgetItem, QListView, QAbstractItemView, QTreeView, QLabel, QVBoxLayout, QDialog, \
@@ -23,7 +24,16 @@ def do_cmd(command: List) -> int:
 
 def av_get_duration(file_path: str) -> float:
     with av.open(file_path) as container:
-        return container.duration / 1e6
+        ret = container.duration / 1e6
+    return ret
+
+
+def srt_get_duration(file_path: str) -> float:
+    with open(file_path, "r") as f:
+        data = f.read()
+        subs: List[srt.Subtitle] = list(srt.parse(data))
+        ret = subs[-1].end.total_seconds()
+    return ret
 
 
 def create_qtreewidgetitem(parent: QTreeWidget | QTreeWidgetItem, data: str):
