@@ -291,7 +291,7 @@ class MainWindow(QMainWindow):
         using_gpu = self.gpu_chk.checkState() == Qt.CheckState.Checked
         sub_path_str = sub_path.as_posix().replace(":", r"\:")
         overlay_fil = f"[0:v][1:v]overlay={logo_pos}[v1]"
-        sub_duration = srt_get_duration(sub_path_str)
+        sub_duration = srt_get_duration(str(sub_path))
         video_duration = av_get_duration(str(video_path))
         if using_gpu:
             overlay_fil = f"[0:v]hwupload_cuda[main];[1:v]hwupload_cuda[logo];[main][logo]overlay_cuda={logo_pos},hwdownload[v1]"
@@ -302,7 +302,7 @@ class MainWindow(QMainWindow):
         if using_gpu:
             h264_encoder = "h264_nvenc"
         cmd += [
-            '-stream_loop', f'{math.ceil(sub_duration / video_duration)}', '-i', f'"{video_path}"', '-i', f'"{logo_path}"',
+            '-stream_loop', f'{math.ceil(sub_duration / video_duration) - 1}', '-i', f'"{video_path}"', '-i', f'"{logo_path}"',
             '-filter_complex', f'"{fil}"', "-map", '"[v2]"', "-c:v", h264_encoder, "-preset", "slow", f'"{self.tmp_video}"', "-y"
         ]
         do_cmd(cmd)
