@@ -59,23 +59,34 @@ class SpeechToText(QObject):
     def process_audio(self, audio_file: Path, output_dir: Path, lang: Optional[str]) -> bool:
         stem_name = audio_file.stem
         duration = av_get_duration(str(audio_file))
-        segments, info = self._model.transcribe(str(audio_file), vad_filter=True, language=lang)
+        segments, info = self._model.transcribe(
+            str(audio_file), vad_filter=True, language=lang, word_timestamps=True
+        )
         self._log_func(f"Detect language: {info.language}")
         subtitles = []
         self.update_progress(0)
         self.set_abort(False)
         for segm in segments:
+            start = None
+            text = ""
+            for idx in range(0, len(segm.words)):
+                word = segm.words[idx]
+                if start is None:
+                    start = word.start
+                text += word.word
+                if idx == len(segm.words) - 1 or word.end != segm.words[idx + 1].start:
+                    end = word.end
+                    text = text.strip()
+                    if not text[0].isalpha():
+                        text = text[1:]
+                    if not text[-1].isalpha():
+                        text = text[:-1]
+                    subtitles.append(Subtitle(text, start, end))
+                    start = None
+                    text = ""
             if self._abort:
                 return False
-            end = segm.end
-            if end > duration:
-                continue
-            start = segm.start
-            text = segm.text.strip()
-            if not text.endswith("."):
-                text += "."
-            subtitles.append(Subtitle(text, start, end))
-            self.update_progress(round(end / duration * 100))
+            self.update_progress(round(segm.end / duration * 100))
 
         out_file = output_dir.joinpath(f"{stem_name}.txt")
         with open(out_file, "w", encoding="utf-8") as f:
