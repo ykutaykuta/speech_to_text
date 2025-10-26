@@ -3,7 +3,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Callable
 
 from PyQt6.QtCore import Qt, QObject, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
@@ -38,13 +38,13 @@ class Subtitle:
 class SpeechToText(QObject):
     progress_changed = pyqtSignal(int)
 
-    def __init__(self, model_path: str, device: str, nb_threads: int, log_func: callable, parent=None):
+    def __init__(self, model_path: str, device: str, nb_threads: int, log_func: Callable, parent=None):
         super().__init__(parent)
         self.nb_threads = nb_threads
         self.model_path = model_path
         self.device = device
         self._log_func = log_func
-        self._model = WhisperModel(model_size_or_path=self.model_path, device=self.device, compute_type="float32", cpu_threads=self.nb_threads)
+        self._model = WhisperModel(model_size_or_path=self.model_path, device=self.device, cpu_threads=self.nb_threads)
         self._abort = False
         self._progress = 0
 
@@ -121,7 +121,12 @@ class MainWindow(QMainWindow):
             self.hardware_list.append(("GPU", "cuda"))
         except Exception as e:
             print(f"No cuda found {e}")
-        self.model_list = []
+        self.model_list = [
+            ("base", "base"),
+            ("small", "small"),
+            ("large-v3", "large-v3"),
+            ("large-v2", "large-v2"),
+        ]
         current_dir = Path(__file__).parent.resolve()
         model_dir = current_dir.joinpath("assets/models")
         if model_dir.exists():
